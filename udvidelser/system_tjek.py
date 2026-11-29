@@ -27,16 +27,17 @@ def _scan_repo():
 def vis_system_tjek():
     if not VIS_BETA_TJEK:
         return
+    uid = len(traceback.extract_stack())
     with st.expander("🔧 Beta Systemtjek & Arkitektur-kort", expanded=False):
         rapport = _scan_repo()
         for ff in [r for r in rapport if r["fejl"]]:
             st.error(f"Syntaksfejl i {ff['fil']}: {ff['fejl']}")
 
         c1, c2 = st.columns(2)
-        h_test = c1.text_input("Hjemmehold", "Brøndby IF", key="sys_hj")
-        u_test = c2.text_input("Udehold", "FC Midtjylland", key="sys_ud")
+        h_test = c1.text_input("Hjemmehold", "Brøndby IF", key=f"sys_hj_{uid}")
+        u_test = c2.text_input("Udehold", "FC Midtjylland", key=f"sys_ud_{uid}")
 
-        if st.button("🧪 Test dommer-kilder", key="btn_test_dommer_sys"):
+        if st.button("🧪 Test dommer-kilder", key=f"btn_test_dommer_sys_{uid}"):
             try:
                 from odds_motor import dommer_intelligens as di
                 e = di._espn_dommer(h_test, u_test)
@@ -50,4 +51,4 @@ def vis_system_tjek():
             st.info(st.session_state["sys_dom_res"])
 
         kort = "\n".join(f"- {r['fil']} ({r['tegn']}t): {', '.join(r['funktioner'])}" for r in rapport)
-        st.text_area("📋 Live Arkitektur-kort:", kort, height=130)
+        st.text_area("📋 Live Arkitektur-kort:", kort, height=130, key=f"sys_kort_{uid}")
