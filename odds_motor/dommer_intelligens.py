@@ -1,21 +1,21 @@
 import re
 from datetime import datetime, timedelta
 import requests
+import streamlit as st
 from udvidelser.holdnavne_oversaetter import samme_hold
 
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36",
-    "Accept-Language": "da-DK,da;q=0.9,en;q=0.8"
+    "Accept-Language": "en-US,en;q=0.9"
 }
 
 BASIS_LIGAER = [
-    "den.1", "eng.1", "eng.2", "esp.1", "ita.1", "ger.1",
-    "fra.1", "ned.1", "por.1", "sco.1", "swe.1", "nor.1",
-    "uefa.champions", "uefa.europa", "uefa.europa.conf", "fifa.world", "all"
+    "eng.1", "eng.2", "esp.1", "ita.1", "ger.1", "fra.1",
+    "ned.1", "den.1", "por.1", "sco.1", "swe.1", "nor.1",
+    "uefa.champions", "uefa.europa", "uefa.europa.conf", "fifa.world"
 ]
 
 def _alle_liga_slugs():
-    """Kombinerer dine favoritligaer med brede ESPN-ligaer."""
     slugs = list(BASIS_LIGAER)
     try:
         import odds_motor.liga_favoritter as lf
@@ -29,16 +29,14 @@ def _alle_liga_slugs():
         pass
     return slugs
 
-def _dato_interval():
-    nu = datetime.utcnow()
-    return f"{(nu - timedelta(days=1)).strftime('%Y%m%d')}-{(nu + timedelta(days=6)).strftime('%Y%m%d')}"
-
+@st.cache_data(ttl=1800, show_spinner=False)
 def _espn_dommer(hjemme, ude):
-    datoer = _dato_interval()
+    nu = datetime.utcnow()
+    datoer = f"{(nu - timedelta(days=1)).strftime('%Y%m%d')}-{(nu + timedelta(days=4)).strftime('%Y%m%d')}"
     for liga in _alle_liga_slugs():
         try:
-            url = f"https://espn.com{liga}/scoreboard?dates={datoer}&limit=300"
-            r = requests.get(url, headers=HEADERS, timeout=5).json()
+            url = f"https://espn.com{liga}/scoreboard?dates={datoer}&limit=200"
+            r = requests.get(url, headers=HEADERS, timeout=4).json()
             for ev in r.get("events", []):
                 comps = ev.get("competitions") or []
                 if not comps:
@@ -49,9 +47,8 @@ def _espn_dommer(hjemme, ude):
                     (samme_hold(hjemme, hold[1]) and samme_hold(ude, hold[0]))
                 ):
                     ev_id = ev.get("id")
-                    l_slug = ev.get("league", {}).get("slug", liga)
-                    sum_url = f"https://espn.com{l_slug}/summary?event={ev_id}"
-                    s_data = requests.get(sum_url, headers=HEADERS, timeout=5).json()
+                    sum_url = f"https://espn.com{liga}/summary?event={ev_id}"
+                    s_data = requests.get(sum_url, headers=HEADERS, timeout=4).json()
                     officials = s_data.get("gameInfo", {}).get("officials") or []
                     if officials:
                         return officials[0].get("displayName", "").strip()
@@ -59,13 +56,14 @@ def _espn_dommer(hjemme, ude):
             continue
     return ""
 
+@st.cache_data(ttl=3600, show_spinner=False)
 def _web_dommer(hjemme, ude):
     try:
-        q = requests.utils.quote(f'{hjemme} {ude} dommer OR referee OR arbitro')
-        r = requests.get(f"https://duckduckgo.com{q}", headers=HEADERS, timeout=6)
+        q = requests.utils.quote(f'"{hjemme}" "{ude}" referee OR arbitro OR dommer')
+        r = requests.get(f"https://duckduckgo.com{q}", headers=HEADERS, timeout=5)
         tekst = re.sub(r"<[^>]+>", " ", r.text)
         m = re.search(
-            r"(?:Dommer|Referee|Arbitro|Árbitro|Schiedsrichter)[:\s-]+([A-ZÆØÅÀ-ÿ][a-zæøåà-ÿ'-]+(?:\s+[A-ZÆØÅÀ-ÿ][a-zæøåà-ÿ'-]+){1,2})",
+            r"(?:Referee|Arbitro|Árbitro|Schiedsrichter|Dommer)[:\s-]+([A-ZÆØÅÀ-ÿ][a-zæøåà-ÿ'-]+(?:\s+[A-ZÆØÅÀ-ÿ][a-zæøåà-ÿ'-]+){1,2})",
             tekst
         )
         if m:
