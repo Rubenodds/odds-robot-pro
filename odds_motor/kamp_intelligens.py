@@ -1,4 +1,4 @@
-import datetime
+from concurrent.futures import ThreadPoolExecutor
 import requests
 import streamlit as st
 
@@ -19,6 +19,8 @@ LIGA_TIL_SLUG = {
     "pro league": "bel.1", "champions league": "uefa.champions",
     "europa league": "uefa.europa", "nations league": "uefa.nations",
 }
+
+INDENDOERS = ("nba", "euroleague", "basket", "handball", "håndbold", "nhl", "hockey")
 
 HOLD_BY = {
     "Albania": ("Tirana", 41.33, 19.82), "Finland": ("Helsinki", 60.17, 24.94),
@@ -62,15 +64,14 @@ def hurtig_kontekst(comp, hj, ud, slug="all"):
     addr = (comp.get("venue") or {}).get("address") or {}
     by_navn = addr.get("city") or (next(iter(HOLD_BY[hj])) if hj in HOLD_BY else hj)
     return {"ev_id": str(comp.get("id") or ""), "slug": slug, "dt_iso": comp.get("date") or "", "by": by_navn, "hj_form": hj_form, "ud_form": ud_form, "dommer": "Ikke udpeget endnu", "h2h": "", "vejr": None, "skader": 0, "justering_pct": 0.0, "odds_raw": comp.get("odds") or []}
-
-@st.cache_data(ttl=900, show_spinner=False)
+    @st.cache_data(ttl=1800, show_spinner=False)
 def _hent_vejr_direkte(hj, by):
     info = HOLD_BY.get(hj)
     by_navn = by or hj
     if info:
         by_navn, lat, lon = info
         try:
-            cur = requests.get(f"https://{WX_HOST}/v1/forecast", params={"latitude": lat, "longitude": lon, "current": "temperature_2m,precipitation,wind_speed_10m"}, timeout=3).json().get("current") or {}
+            cur = requests.get(f"https://{WX_HOST}/v1/forecast", params={"latitude": lat, "longitude": lon, "current": "temperature_2m,precipitation,wind_speed_10m"}, timeout=2.5).json().get("current") or {}
             if "temperature_2m" in cur:
                 tp, regn, vind = float(cur["temperature_2m"]), float(cur.get("precipitation", 0)), float(cur.get("wind_speed_10m", 0)) / 3.6
                 eff = "Kraftig regn/blæst" if (regn >= 1.5 or vind >= 10) else ("Vådt/frisk vind" if (regn > 0.2 or vind >= 6.5) else "Tørt & roligt")
@@ -78,7 +79,7 @@ def _hent_vejr_direkte(hj, by):
         except Exception:
             pass
     try:
-        c0 = next(iter(requests.get(f"https://{WTTR_HOST}/{by_navn}", params={"format": "j1"}, headers=HDR, timeout=3).json().get("current_condition") or []), {})
+        c0 = next(iter(requests.get(f"https://{WTTR_HOST}/{by_navn}", params={"format": "j1"}, headers=HDR, timeout=2.5).json().get("current_condition") or []), {})
         if "temp_C" in c0:
             tp, regn, vind = float(c0["temp_C"]), float(c0.get("precipMM", 0)), float(c0.get("windspeedKmph", 0)) / 3.6
             eff = "Kraftig regn/blæst" if (regn >= 1.5 or vind >= 10) else ("Vådt/frisk vind" if (regn > 0.2 or vind >= 6.5) else "Tørt & roligt")
@@ -87,12 +88,12 @@ def _hent_vejr_direkte(hj, by):
         pass
     return None
 
-@st.cache_data(ttl=900, show_spinner=False)
+@st.cache_data(ttl=1800, show_spinner=False)
 def _hent_summary_data(slug, ev_id):
     if not ev_id:
         return {}
     try:
-        return requests.get(f"https://{SUM_HOST}/apis/site/v2/sports/soccer/{slug}/summary", params={"event": ev_id}, headers=HDR, timeout=3).json()
+        return requests.get(f"https://{SUM_HOST}/apis/site/v2/sports/soccer/{slug}/summary", params={"event": ev_id}, headers=HDR, timeout=2.5).json()
     except Exception:
         return {}
 
@@ -102,11 +103,11 @@ def _udtraek_h2h(s, hj, ud):
         if not alle:
             return ""
         hv, uv, uaf, sen = 0, 0, 0, []
-        hk = str(hj or "").lower().split().pop(0)[:4]
+        hk = str(hj or "").lower().split()[0][:4]
         for ev in alle[:5]:
             cs = list(ev.get("competitors") or [])
             if len(cs) >= 2:
-                c1, c2 = cs.pop(0), cs.pop(0)
+                c1, c2 = cs[0], cs[1]
                 n1, n2 = (c1.get("team") or {}).get("displayName", ""), (c2.get("team") or {}).get("displayName", "")
                 s1, s2 = int(float(c1.get("score") or 0)), int(float(c2.get("score") or 0))
                 if len(sen) < 2:
@@ -121,31 +122,41 @@ def _udtraek_h2h(s, hj, ud):
     except Exception:
         return ""
 
-def berig_valgte_kampe(kampe):
-    res = list(kampe) if kampe else []
-    for k in res:
+def _berig_en_kamp(k):
+    try:
+        ctx = dict(k.get("ctx") or {})
+        ev_id = str(ctx.get("ev_id") or k.get("id") or "")
+        slug = _gaet_slug(k, ctx)
+        ctx["slug"] = slug
+        hj, ud = k.get("hj", ""), k.get("ud", "")
+        liga_low = str(k.get("liga") or "").lower()
+        er_indendoers = any(x in liga_low for x in INDENDOERS)
+
+        dommer = ""
         try:
-            ctx = dict(k.get("ctx") or {})
-            ev_id = str(ctx.get("ev_id") or k.get("id") or "")
-            slug = _gaet_slug(k, ctx)
-            ctx["slug"] = slug
-            dommer = ""
-            try:
-                from odds_motor import dommer_intelligens
-                dommer = dommer_intelligens.hent_dommer(k.get("hj", ""), k.get("ud", ""), ev_id, slug, ctx.get("dt_iso") or "") or ""
-            except Exception:
-                pass
-            s = _hent_summary_data(slug, ev_id)
-            if s:
-                ctx["skader"] = sum(len(x.get("injuries") or []) for x in (s.get("injuries") or []))
-                if not dommer or "ikke" in dommer.lower():
-                    offs = ((s.get("gameInfo") or {}).get("officials") or [])
-                    dommer = next((o.get("displayName") or o.get("fullName") or "" for o in offs if o.get("displayName") or o.get("fullName")), dommer)
-                ctx["h2h"] = _udtraek_h2h(s, k.get("hj", ""), k.get("ud", "")) or ctx.get("h2h", "")
-            ctx["dommer"] = dommer or "Ikke udpeget endnu"
-            ctx["vejr"] = _hent_vejr_direkte(k.get("hj", ""), ctx.get("by", ""))
-            ctx["justering_pct"] = round((1.5 if ctx["vejr"] and ctx["vejr"]["effekt"] != "Tørt & roligt" else 0.0) + (1.0 if "ikke" not in ctx["dommer"].lower() else 0.0) + min(3.0, ctx.get("skader", 0) * 0.5), 1)
-            k["ctx"] = ctx
+            from odds_motor import dommer_intelligens
+            dommer = dommer_intelligens.hent_dommer(hj, ud) or ""
         except Exception:
-            k.setdefault("ctx", {"dommer": "Ikke udpeget endnu", "h2h": "", "vejr": None})
-    return res
+            pass
+
+        s = _hent_summary_data(slug, ev_id) if not er_indendoers else {}
+        if s:
+            ctx["skader"] = sum(len(x.get("injuries") or []) for x in (s.get("injuries") or []))
+            if not dommer or "ikke" in dommer.lower():
+                offs = ((s.get("gameInfo") or {}).get("officials") or [])
+                dommer = next((o.get("displayName") or o.get("fullName") or "" for o in offs if o.get("displayName") or o.get("fullName")), dommer)
+            ctx["h2h"] = _udtraek_h2h(s, hj, ud) or ctx.get("h2h", "")
+
+        ctx["dommer"] = dommer or ("Indendørs" if er_indendoers else "Ikke udpeget endnu")
+        ctx["vejr"] = None if er_indendoers else _hent_vejr_direkte(hj, ctx.get("by", ""))
+        ctx["justering_pct"] = round((1.5 if ctx["vejr"] and ctx["vejr"]["effekt"] != "Tørt & roligt" else 0.0) + (1.0 if "ikke" not in ctx["dommer"].lower() else 0.0) + min(3.0, ctx.get("skader", 0) * 0.5), 1)
+        k["ctx"] = ctx
+    except Exception:
+        k.setdefault("ctx", {"dommer": "Ikke udpeget endnu", "h2h": "", "vejr": None})
+    return k
+
+def berig_valgte_kampe(kampe):
+    if not kampe:
+        return []
+    with ThreadPoolExecutor(max_workers=6) as pool:
+        return list(pool.map(_berig_en_kamp, list(kampe)))
