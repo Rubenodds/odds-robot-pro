@@ -33,26 +33,29 @@ def _hent_fd_dommere():
     except Exception:
         return []
 
-def _espn_dommer(hjemme, ude):
+def _espn_dommer(hjemme, ude, *args, **kwargs):
     for h1, u1, dom in _hent_fd_dommere():
         if (samme_hold(hjemme, h1) and samme_hold(ude, u1)) or (samme_hold(hjemme, u1) and samme_hold(ude, h1)):
             return dom
     return ""
 
-def _web_dommer(hjemme, ude):
+def _web_dommer(hjemme, ude, *args, **kwargs):
     return ""
 
-def hent_dommer(hjemme, ude):
-    return _espn_dommer(hjemme, ude)
+def hent_dommer(hjemme, ude, *args, **kwargs):
+    dom = _espn_dommer(hjemme, ude)
+    if not dom:
+        return ""
+    try:
+        from udvidelser.historik_statistik import hent_dommer_profil
+        profil = hent_dommer_profil(dom)
+        if profil:
+            return f"{dom} ({profil['kort_snit']} kort/kamp – {profil['stil']})"
+    except Exception:
+        pass
+    return dom
 
 def dommer_effekt(dommer_navn):
     if not dommer_navn:
         return ""
-    try:
-        from udvidelser.historik_statistik import hent_dommer_profil
-        profil = hent_dommer_profil(dommer_navn)
-        if profil:
-            return f"Dommer: {dommer_navn} ({profil['kort_snit']} kort/kamp – {profil['stil']})"
-    except Exception:
-        pass
     return f"Dommer: {dommer_navn}"
