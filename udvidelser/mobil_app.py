@@ -14,18 +14,7 @@ def _er_web_admin():
 
 
 def _indsaet_pwa_og_skjul_fane5():
-    if not _er_web_admin():
-        st.markdown(
-            """
-            <style>
-            div[data-testid="stRadio"] > div[role="radiogroup"] > label:nth-of-type(5),
-            button[data-baseweb="tab"]:nth-of-type(5) {
-                display: none !important;
-            }
-            </style>
-            """,
-            unsafe_allow_html=True,
-        )
+    er_admin = "true" if _er_web_admin() else "false"
     svg_host = f"www{_P}w3{_P}org"
     components.html(
         f"""
@@ -59,6 +48,19 @@ def _indsaet_pwa_og_skjul_fane5():
                 link.rel = 'apple-touch-icon';
                 link.href = svgIcon;
                 head.appendChild(link);
+            }}
+
+            if (!{er_admin}) {{
+                const skjul = () => {{
+                    doc.querySelectorAll('button[role="tab"], label').forEach(el => {{
+                        if (el.textContent && el.textContent.includes('5. Mobil App')) {{
+                            el.style.display = 'none';
+                        }}
+                    }});
+                }};
+                skjul();
+                setTimeout(skjul, 200);
+                setTimeout(skjul, 800);
             }}
         }})();
         </script>
