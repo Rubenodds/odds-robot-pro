@@ -1,18 +1,45 @@
 import datetime
-import json
 import re
 import requests
 import streamlit as st
-from historik.kamp_hukommelse import HOST, LIGAER, norm_hold, laes_hukommelse, gem_hukommelse
+from historik.kamp_hukommelse import HOST, LIGAER, norm_hold
+
+_P = chr(46)
+FD_HOST = f"api{_P}football-data{_P}org"
 
 def _synk_navn(txt):
     t = norm_hold(txt)
-    for g, n in [("sheffield wednesday", "sheff wed"), ("athletic bilbao", "athletic"), ("deportivo la coruna", "deportivo")]:
+    for g, n in [("sheffield wednesday", "sheff wed"), ("athletic bilbao", "athletic"), ("deportivo la coruna", "deportivo"), ("rayo vallecano", "rayo")]:
         t = t.replace(g, n)
     return t
 
+@st.cache_data(ttl=300, show_spinner=False)
+def _hent_fd_resultater(d_fra, d_til):
+    res = []
+    key = st.secrets.get("FOOTBALL_DATA_KEY", "")
+    if not key:
+        return res
+    try:
+        u = f"https://{FD_HOST}/v4/matches"
+        r = requests.get(u, headers={"X-Auth-Token": key}, params={"dateFrom": d_fra, "dateTo": d_til, "status": "FINISHED"}, timeout=5).json()
+        for m in (r.get("matches") or []):
+            ft = ((m.get("score") or {}).get("fullTime") or {})
+            if ft.get("home") is None:
+                continue
+            res.append({
+                "eid": "", "lg": "",
+                "hj": _synk_navn((m.get("homeTeam") or {}).get("name")),
+                "ud": _synk_navn((m.get("awayTeam") or {}).get("name")),
+                "hs": int(ft["home"]), "as": int(ft["away"]),
+            })
+    except Exception:
+        pass
+    return res
+
 @st.cache_data(ttl=600, show_spinner=False)
 def _hent_kamp_stats(lg, eid):
+    if not lg or not eid:
+        return {"kort": None, "hjoerne": None}
     try:
         u = f"https://{HOST}/apis/site/v2/sports/soccer/{lg}/summary"
         d = requests.get(u, params={"event": eid}, timeout=4).json()
@@ -32,6 +59,12 @@ def _hent_kamp_stats(lg, eid):
 @st.cache_data(ttl=180, show_spinner=False)
 def _hent_dato_kampe(dato_str):
     res = []
+    try:
+        d1 = f"{dato_str[:4]}-{dato_str[4:6]}-{dato_str[6:8]}"
+        d2 = f"{dato_str[9:13]}-{dato_str[13:15]}-{dato_str[15:17]}"
+        res.extend(_hent_fd_resultater(d1, d2))
+    except Exception:
+        pass
     for lg in LIGAER:
         try:
             u = f"https://{HOST}/apis/site/v2/sports/soccer/{lg}/scoreboard"
@@ -63,8 +96,7 @@ def vurd_ben(txt, res_liste, huk, ny_huk):
     for m_d in re.findall(r"\[(\d{2}-\d{2}-\d{4})", txt):
         try:
             d = datetime.datetime.strptime(m_d, "%d-%m-%Y").date()
-            sp = f"{d.strftime('%Y%m%d')}-{(d + datetime.timedelta(days=1)).strftime('%Y%m%d')}"
-            res_liste.extend(_hent_dato_kampe(sp))
+            res_liste.extend(_hent_dato_kampe(f"{d.strftime('%Y%m%d')}-{(d + datetime.timedelta(days=1)).strftime('%Y%m%d')}"))
         except Exception:
             pass
     m_hold = re.search(r"([A-Za-zÀ-ÿ0-9\s\.\-]+?)\s+-\s+([A-Za-zÀ-ÿ0-9\s\.\-]+?)(?:\s*\(|$)", txt)
