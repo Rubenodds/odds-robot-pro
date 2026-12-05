@@ -52,15 +52,16 @@ def _indsaet_pwa_og_skjul_fane5():
 
             if (!{er_admin}) {{
                 const skjul = () => {{
-                    doc.querySelectorAll('button[role="tab"], label').forEach(el => {{
-                        if (el.textContent && el.textContent.includes('5. Mobil App')) {{
-                            el.style.display = 'none';
+                    doc.querySelectorAll('button, label, div[role="tab"]').forEach(el => {{
+                        const txt = (el.innerText || el.textContent || '').trim();
+                        if (txt.includes('5. Mobil App') && el.children.length <= 2) {{
+                            el.style.setProperty('display', 'none', 'important');
                         }}
                     }});
                 }};
                 skjul();
-                setTimeout(skjul, 200);
-                setTimeout(skjul, 800);
+                const obs = new MutationObserver(skjul);
+                obs.observe(doc.body, {{ childList: true, subtree: true }});
             }}
         }})();
         </script>
@@ -72,6 +73,8 @@ def _indsaet_pwa_og_skjul_fane5():
 
 def vis_modul():
     _indsaet_pwa_og_skjul_fane5()
+    if not _er_web_admin():
+        return
 
     st.subheader("📲 Del Odds Robot Pro som Mobil App")
     st.caption("Kun synlig for dig via admin-link. Andre ser kun Fane 1–4.")
