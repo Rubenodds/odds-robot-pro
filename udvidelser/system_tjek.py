@@ -5,14 +5,12 @@ import streamlit as st
 
 ADMIN_NOEGLE = "admin"
 
-
 def _er_web_admin():
     try:
         val = str(st.query_params.get(ADMIN_NOEGLE, "")).strip().lower()
         return val in ("1", "true", "ja")
     except Exception:
         return False
-
 
 def _scan_repo():
     rapport = []
@@ -30,7 +28,6 @@ def _scan_repo():
                 except Exception as e:
                     rapport.append({"fil": sti, "tegn": 0, "funktioner": [], "fejl": str(e)})
     return rapport
-
 
 def vis_system_tjek():
     if not _er_web_admin():
