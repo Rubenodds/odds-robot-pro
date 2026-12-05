@@ -130,7 +130,7 @@ def vis_regnskab():
     m1, m2, m3 = st.columns(3)
     m1.metric("💰 Netto", f"{udb - oms:+.0f} kr.", f"Indsats: {oms:.0f} kr.")
     m2.metric("🎯 Hitrate", f"{(len(vun)/len(afg)*100 if afg else 0):.1f}%", f"Udbetalt: {udb:.0f} kr.")
-    m3.metric("📈 ROI", f"{(udb/oms*100 if oms else 0):.1f}%")
+    m3.metric("📈 ROI", f"{((udb-oms)/oms*100 if oms else 0):+.1f}%")
     k1, k2, k3 = st.columns(3)
     k1.metric("🎟️ Spillede", f"{len(filt)} stk.", f"{len(afg)} afgjort")
     k2.metric("✅ Vundne", f"{len(vun)} stk.")
