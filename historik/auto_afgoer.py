@@ -8,10 +8,12 @@ _P = chr(46)
 FD_HOST = f"api{_P}football-data{_P}org"
 
 def _synk_navn(txt):
-    t = norm_hold(txt)
-    for g, n in [("sheffield wednesday", "sheff wed"), ("athletic bilbao", "athletic"), ("deportivo la coruna", "deportivo"), ("rayo vallecano", "rayo")]:
+    t = str(txt or "").lower().replace("ø", "o").replace("ö", "o").replace("ü", "u").replace("ä", "a").replace("/", " ")
+    t = norm_hold(t)
+    t = re.sub(r"\b(1|fc|cf|ac|sc|bk|if|fk|fco|93|1846|98)\b", "", t)
+    for g, n in [("sheffield wednesday", "sheff wed"), ("athletic bilbao", "athletic"), ("munich", "munchen"), ("cologne", "koln")]:
         t = t.replace(g, n)
-    return t
+    return re.sub(r"\s+", " ", t).strip()
 
 @st.cache_data(ttl=300, show_spinner=False)
 def _hent_fd_resultater(d_fra, d_til):
@@ -65,7 +67,7 @@ def _hent_dato_kampe(dato_str):
         res.extend(_hent_fd_resultater(d1, d2))
     except Exception:
         pass
-    for lg in LIGAER:
+    for lg in LIGAER + ["fra.3"]:
         try:
             u = f"https://{HOST}/apis/site/v2/sports/soccer/{lg}/scoreboard"
             data = requests.get(u, params={"dates": dato_str}, timeout=3).json()
@@ -96,10 +98,10 @@ def vurd_ben(txt, res_liste, huk, ny_huk):
     for m_d in re.findall(r"\[(\d{2}-\d{2}-\d{4})", txt):
         try:
             d = datetime.datetime.strptime(m_d, "%d-%m-%Y").date()
-            res_liste.extend(_hent_dato_kampe(f"{d.strftime('%Y%m%d')}-{(d + datetime.timedelta(days=1)).strftime('%Y%m%d')}"))
+            res_liste.extend(_hent_dato_kampe(f"{d.strftime('%Y%m%d')}-{(d + datetime.timedelta(days=2)).strftime('%Y%m%d')}"))
         except Exception:
             pass
-    m_hold = re.search(r"([A-Za-zÀ-ÿ0-9\s\.\-]+?)\s+-\s+([A-Za-zÀ-ÿ0-9\s\.\-]+?)(?:\s*\(|$)", txt)
+    m_hold = re.search(r"([A-Za-zÀ-ÿ0-9\s\.\-\/]+?)\s+-\s+([A-Za-zÀ-ÿ0-9\s\.\-\/]+?)(?:\s*\(|$)", txt)
     if not m_hold:
         return None
     hj_r, ud_r = m_hold.group(1).strip(), m_hold.group(2).strip()
@@ -110,7 +112,7 @@ def vurd_ben(txt, res_liste, huk, ny_huk):
     if key not in huk:
         huk[key] = kamp
         ny_huk[0] = True
-    m_sp = re.search(r"\(([^)]+)\)", txt)
+    m_sp = re.search(r"\((.+)\)(?:\s*[@\[]|$)", txt)
     spil = _synk_navn(m_sp.group(1) if m_sp else "")
     if not spil or "byg" in spil:
         return None
