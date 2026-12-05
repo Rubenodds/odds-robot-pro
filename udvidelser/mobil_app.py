@@ -1,17 +1,39 @@
 import streamlit as st
 import streamlit.components.v1 as components
 
-FANE_TITEL = "📱 5. Mobil App & Reboot"
+FANE_TITEL = "📱 5. Mobil App & Deling"
+_P = chr(46)
 
 
-def _indsaet_pwa_meta():
+def _er_web_admin():
+    try:
+        val = str(st.query_params.get("admin", "")).strip().lower()
+        return val in ("1", "true", "ja")
+    except Exception:
+        return False
+
+
+def _indsaet_pwa_og_skjul_fane5():
+    if not _er_web_admin():
+        st.markdown(
+            """
+            <style>
+            div[data-testid="stRadio"] > div[role="radiogroup"] > label:nth-of-type(5),
+            button[data-baseweb="tab"]:nth-of-type(5) {
+                display: none !important;
+            }
+            </style>
+            """,
+            unsafe_allow_html=True,
+        )
+    svg_host = f"www{_P}w3{_P}org"
     components.html(
-        """
+        f"""
         <script>
-        (function() {
+        (function() {{
             const doc = window.parent.document;
             const head = doc.head;
-            if (!head.querySelector('meta[name="apple-mobile-web-app-capable"]')) {
+            if (!head.querySelector('meta[name="apple-mobile-web-app-capable"]')) {{
                 const m1 = doc.createElement('meta');
                 m1.name = 'apple-mobile-web-app-capable';
                 m1.content = 'yes';
@@ -28,7 +50,7 @@ def _indsaet_pwa_meta():
                 head.appendChild(m3);
 
                 const svgIcon = "data:image/svg+xml," + encodeURIComponent(
-                    '<svg xmlns="http://w3.org" viewBox="0 0 180 180">' +
+                    '<svg xmlns="http://{svg_host}/2000/svg" viewBox="0 0 180 180">' +
                     '<rect width="180" height="180" rx="40" fill="#0f172a"/>' +
                     '<text x="90" y="118" font-size="96" text-anchor="middle">🤖</text>' +
                     '</svg>'
@@ -37,8 +59,8 @@ def _indsaet_pwa_meta():
                 link.rel = 'apple-touch-icon';
                 link.href = svgIcon;
                 head.appendChild(link);
-            }
-        })();
+            }}
+        }})();
         </script>
         """,
         height=0,
@@ -47,37 +69,41 @@ def _indsaet_pwa_meta():
 
 
 def vis_modul():
-    _indsaet_pwa_meta()
+    _indsaet_pwa_og_skjul_fane5()
 
-    st.subheader("📱 Mobil App & Hurtig Reboot")
-    st.caption("Brug Odds Robot Pro som en rigtig iPhone-app i fuld skærm – alle opdateringer i GitHub slår automatisk igennem.")
+    st.subheader("📲 Del Odds Robot Pro som Mobil App")
+    st.caption("Kun synlig for dig via admin-link. Andre ser kun Fane 1–4.")
 
-    st.markdown("### 🔄 1. Genstart / Reboot Appen")
-    st.write("Hvis cachen skal nulstilles efter en opdatering i GitHub:")
+    app_url = f"https://a4fvsw9j8o{_P}streamlit{_P}app"
+    st.markdown("### 🔗 1. Kopier og send dette link")
+    st.code(app_url, language=None)
 
+    st.markdown("### 📱 2. Sådan får de den ned på telefonen")
+    st.info(
+        "**iPhone (Safari):**\n"
+        "1. Åbn linket i Safari.\n"
+        "2. Tryk på **Del-ikonet** (firkanten med pil op ⬆️) nederst.\n"
+        "3. Vælg **Føj til hjemmeskærm** -> **Tilføj**.\n\n"
+        "**Android (Chrome):**\n"
+        "1. Åbn linket i Chrome.\n"
+        "2. Tryk på de **tre prikker (⋮)** øverst til højre.\n"
+        "3. Vælg **Føj til startskærm** / **Installer app**."
+    )
+
+    st.markdown("---")
     c1, c2 = st.columns(2)
     with c1:
-        if st.button("⚡ Ryd RAM-cache nu", type="primary", use_container_width=True, key="btn_clear_ram"):
+        if st.button("⚡ Ryd RAM-cache nu", use_container_width=True, key="btn_clear_ram"):
             st.cache_data.clear()
             for k in list(st.session_state.keys()):
                 if k not in ("kupon_ram_cache", "kupon_sha"):
                     st.session_state.pop(k, None)
-            st.success("✅ RAM-cache er nulstillet! Alle kampdata hentes friskt.")
+            st.success("✅ RAM-cache er nulstillet!")
             st.rerun()
 
     with c2:
-        cloud_host = ".".join(["share", "streamlit", "io"])
-        reboot_url = f"https://{cloud_host}/"
-        st.link_button("🌐 Åbn Streamlit Cloud (Reboot)", reboot_url, use_container_width=True)
+        reboot_url = f"https://share{_P}streamlit{_P}io/"
+        st.link_button("🌐 Åbn Streamlit Cloud", reboot_url, use_container_width=True)
 
-    st.caption("Tip: Du kan også trykke på **Manage app** nederst til højre på skærmen -> **⋮** -> **Reboot app**.")
 
-    st.markdown("---")
-    st.markdown("### 📲 2. Installer som Mobil App på iPhone (10 sek.)")
-    st.info(
-        "**Sådan får du Odds Robot Pro som app-ikon på din hjemmeskærm:**\n\n"
-        "1. Tryk på **Del-ikonet** (firkanten med pil op ⬆️) nederst i Safari.\n"
-        "2. Rul ned og tryk på **Føj til hjemmeskærm** (`Add to Home Screen`).\n"
-        "3. Tryk på **Tilføj** øverst til højre.\n\n"
-        "✅ **Auto-opdatering:** Hver gang vi retter eller bygger nyt i GitHub, opdaterer appen sig selv automatisk næste gang du åbner den!"
-    )
+_indsaet_pwa_og_skjul_fane5()
