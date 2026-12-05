@@ -1,10 +1,15 @@
-iimport datetime
+import datetime
 import json
 from collections import defaultdict
 import streamlit as st
 from historik.gem_data import hent_alle_kuponer, _gh_laes, _gh_skriv, _gh_cfg
-from historik.kamp_hukommelse import laes_hukommelse, gem_hukommelse
-from historik.auto_afgoer import _hent_dato_kampe, vurd_ben
+
+try:
+    from historik.kamp_hukommelse import laes_hukommelse, gem_hukommelse
+    from historik.auto_afgoer import _hent_dato_kampe, vurd_ben
+    _AUTO_OK, _AUTO_FEJL = True, ""
+except Exception as _e:
+    _AUTO_OK, _AUTO_FEJL = False, str(_e)
 
 def _formater_ben(item):
     if isinstance(item, dict):
@@ -24,6 +29,8 @@ def _dato_span(dato_txt):
         return f"{(nu - datetime.timedelta(days=3)).strftime('%Y%m%d')}-{nu.strftime('%Y%m%d')}"
 
 def _auto_tjek_afventende(raekker):
+    if not _AUTO_OK:
+        return raekker
     afv = [r for r in raekker if r.get("status") == "[AFVENTER]"]
     if not afv:
         return raekker
@@ -100,9 +107,10 @@ def _tegn_kuponer(liste_r, prefix):
 
 def vis_regnskab():
     tok, _ = _gh_cfg()
-    fejl = st.session_state.get("gh_fejl")
-    if fejl or not tok:
-        st.warning(f"⚠️ Cloud-status: {fejl or 'Mangler GitHub-token i Secrets'}")
+    if not tok:
+        st.warning("⚠️ Mangler GitHub-token i Secrets")
+    if not _AUTO_OK:
+        st.warning(f"⚠️ Auto-afgørelse ikke koblet på endnu: {_AUTO_FEJL}")
     raekker = _auto_tjek_afventende(list(hent_alle_kuponer()))
     if not raekker:
         st.info("Ingen gemte kuponer endnu.")
