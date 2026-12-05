@@ -8,7 +8,7 @@
     "odds": 14.79,
     "indsats": 100.0,
     "mulig_gevinst": 1479.0,
-    "status": "[AFVENTER]"
+    "status": "TABT"
   },
   {
     "id": 15,
@@ -30,7 +30,7 @@
     "odds": 6.02,
     "indsats": 100.0,
     "mulig_gevinst": 602.0,
-    "status": "[AFVENTER]"
+    "status": "TABT"
   },
   {
     "id": 13,
@@ -52,7 +52,7 @@
     "odds": 14.35,
     "indsats": 100.0,
     "mulig_gevinst": 1435.0,
-    "status": "[AFVENTER]"
+    "status": "TABT"
   },
   {
     "id": 11,
@@ -74,7 +74,7 @@
     "odds": 10.05,
     "indsats": 100.0,
     "mulig_gevinst": 1005.0,
-    "status": "[AFVENTER]"
+    "status": "TABT"
   },
   {
     "id": 9,
