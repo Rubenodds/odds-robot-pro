@@ -5,6 +5,12 @@ import requests
 import streamlit as st
 from historik.kamp_hukommelse import HOST, LIGAER, norm_hold, laes_hukommelse, gem_hukommelse
 
+def _synk_navn(txt):
+    t = norm_hold(txt)
+    for g, n in [("sheffield wednesday", "sheff wed"), ("athletic bilbao", "athletic"), ("deportivo la coruna", "deportivo")]:
+        t = t.replace(g, n)
+    return t
+
 @st.cache_data(ttl=600, show_spinner=False)
 def _hent_kamp_stats(lg, eid):
     try:
@@ -41,8 +47,8 @@ def _hent_dato_kampe(dato_str):
                         a = next((c for c in cs if c.get("homeAway") == "away"), cs[1])
                         res.append({
                             "eid": str(ev.get("id") or ""), "lg": lg,
-                            "hj": norm_hold((h.get("team") or {}).get("displayName")),
-                            "ud": norm_hold((a.get("team") or {}).get("displayName")),
+                            "hj": _synk_navn((h.get("team") or {}).get("displayName")),
+                            "ud": _synk_navn((a.get("team") or {}).get("displayName")),
                             "hs": int(float(h.get("score") or 0)), "as": int(float(a.get("score") or 0)),
                         })
         except Exception:
@@ -50,10 +56,17 @@ def _hent_dato_kampe(dato_str):
     return res
 
 def _match(q, n):
-    q1 = norm_hold(q)[:6]
-    return bool(q1) and (q1 in n or n[:6] in q1)
+    q1, n1 = _synk_navn(q)[:5], _synk_navn(n)
+    return bool(q1) and (q1 in n1 or n1[:5] in q1)
 
 def vurd_ben(txt, res_liste, huk, ny_huk):
+    for m_d in re.findall(r"\[(\d{2}-\d{2}-\d{4})", txt):
+        try:
+            d = datetime.datetime.strptime(m_d, "%d-%m-%Y").date()
+            sp = f"{d.strftime('%Y%m%d')}-{(d + datetime.timedelta(days=1)).strftime('%Y%m%d')}"
+            res_liste.extend(_hent_dato_kampe(sp))
+        except Exception:
+            pass
     m_hold = re.search(r"([A-Za-zÀ-ÿ0-9\s\.\-]+?)\s+-\s+([A-Za-zÀ-ÿ0-9\s\.\-]+?)(?:\s*\(|$)", txt)
     if not m_hold:
         return None
@@ -66,11 +79,11 @@ def vurd_ben(txt, res_liste, huk, ny_huk):
         huk[key] = kamp
         ny_huk[0] = True
     m_sp = re.search(r"\(([^)]+)\)", txt)
-    spil = norm_hold(m_sp.group(1) if m_sp else "")
+    spil = _synk_navn(m_sp.group(1) if m_sp else "")
     if not spil or "byg" in spil:
         return None
     hs, as_, tot = kamp["hs"], kamp["as"], kamp["hs"] + kamp["as"]
-    hj_k, ud_k = norm_hold(hj_r)[:5], norm_hold(ud_r)[:5]
+    hj_k, ud_k = _synk_navn(hj_r)[:5], _synk_navn(ud_r)[:5]
     for d in [p.strip() for p in spil.split("&")]:
         m_tal = re.search(r"(over|under)\s+(\d+(?:\.\d+)?)", d)
         if "kort" in d or "hjørne" in d or "hjorne" in d:
@@ -81,7 +94,7 @@ def vurd_ben(txt, res_liste, huk, ny_huk):
                 huk[key] = kamp
                 ny_huk[0] = True
             val = kamp.get("kort") if "kort" in d else kamp.get("hjoerne")
-            if not val:
+            if val is None:
                 return None
             gr = float(m_tal.group(2))
             if not ((val > gr) if m_tal.group(1) == "over" else (val < gr)):
