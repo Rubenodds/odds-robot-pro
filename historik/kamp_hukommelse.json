@@ -1,0 +1,66 @@
+{
+  "paris_vs_le mans": {
+    "eid": "",
+    "lg": "",
+    "hj": "paris",
+    "ud": "le mans",
+    "hs": 0,
+    "as": 0
+  },
+  "rc strasbourg alsace_vs_lorient": {
+    "eid": "",
+    "lg": "",
+    "hj": "rc strasbourg alsace",
+    "ud": "lorient",
+    "hs": 0,
+    "as": 2
+  },
+  "brentford_vs_manchester": {
+    "eid": "",
+    "lg": "",
+    "hj": "brentford",
+    "ud": "manchester",
+    "hs": 1,
+    "as": 1
+  },
+  "fortuna sittard_vs_pec zwolle": {
+    "eid": "",
+    "lg": "",
+    "hj": "fortuna sittard",
+    "ud": "pec zwolle",
+    "hs": 0,
+    "as": 0
+  },
+  "rayo madrid_vs_valencia": {
+    "eid": "",
+    "lg": "",
+    "hj": "rayo madrid",
+    "ud": "valencia",
+    "hs": 0,
+    "as": 1
+  },
+  "ssc napoli_vs_torino": {
+    "eid": "",
+    "lg": "",
+    "hj": "ssc napoli",
+    "ud": "torino",
+    "hs": 1,
+    "as": 0
+  },
+  "athletic_vs_rcd espanyol barcelona": {
+    "eid": "",
+    "lg": "",
+    "hj": "athletic",
+    "ud": "rcd espanyol barcelona",
+    "hs": 0,
+    "as": 1
+  },
+  "es troyes_vs_le havre": {
+    "eid": "",
+    "lg": "",
+    "hj": "es troyes",
+    "ud": "le havre",
+    "hs": 3,
+    "as": 1
+  }
+}
