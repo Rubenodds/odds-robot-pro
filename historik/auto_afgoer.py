@@ -1,0 +1,104 @@
+import datetime
+import json
+import re
+import requests
+import streamlit as st
+from historik.kamp_hukommelse import HOST, LIGAER, norm_hold, laes_hukommelse, gem_hukommelse
+
+@st.cache_data(ttl=600, show_spinner=False)
+def _hent_kamp_stats(lg, eid):
+    try:
+        u = f"https://{HOST}/apis/site/v2/sports/soccer/{lg}/summary"
+        d = requests.get(u, params={"event": eid}, timeout=4).json()
+        kort, hjoerne = 0, 0
+        for tm in ((d.get("boxscore") or {}).get("teams") or []):
+            for st_item in (tm.get("statistics") or []):
+                nm = str(st_item.get("name") or "").lower()
+                val = int(float(st_item.get("displayValue") or 0))
+                if nm in ("yellowcards", "redcards"):
+                    kort += val
+                elif nm == "woncorners":
+                    hjoerne += val
+        return {"kort": kort, "hjoerne": hjoerne}
+    except Exception:
+        return {"kort": None, "hjoerne": None}
+
+@st.cache_data(ttl=180, show_spinner=False)
+def _hent_dato_kampe(dato_str):
+    res = []
+    for lg in LIGAER:
+        try:
+            u = f"https://{HOST}/apis/site/v2/sports/soccer/{lg}/scoreboard"
+            data = requests.get(u, params={"dates": dato_str}, timeout=3).json()
+            for ev in (data.get("events") or []):
+                st_type = (((ev.get("status") or {}).get("type")) or {})
+                if not (st_type.get("completed") or st_type.get("state") == "post"):
+                    continue
+                for comp in (ev.get("competitions") or []):
+                    cs = list(comp.get("competitors") or [])
+                    if len(cs) >= 2:
+                        h = next((c for c in cs if c.get("homeAway") == "home"), cs[0])
+                        a = next((c for c in cs if c.get("homeAway") == "away"), cs[1])
+                        res.append({
+                            "eid": str(ev.get("id") or ""), "lg": lg,
+                            "hj": norm_hold((h.get("team") or {}).get("displayName")),
+                            "ud": norm_hold((a.get("team") or {}).get("displayName")),
+                            "hs": int(float(h.get("score") or 0)), "as": int(float(a.get("score") or 0)),
+                        })
+        except Exception:
+            continue
+    return res
+
+def _match(q, n):
+    q1 = norm_hold(q)[:6]
+    return bool(q1) and (q1 in n or n[:6] in q1)
+
+def vurd_ben(txt, res_liste, huk, ny_huk):
+    m_hold = re.search(r"([A-Za-zÀ-ÿ0-9\s\.\-]+?)\s+-\s+([A-Za-zÀ-ÿ0-9\s\.\-]+?)(?:\s*\(|$)", txt)
+    if not m_hold:
+        return None
+    hj_r, ud_r = m_hold.group(1).strip(), m_hold.group(2).strip()
+    kamp = next((r for r in res_liste if _match(hj_r, r["hj"]) and _match(ud_r, r["ud"])), None)
+    if not kamp:
+        return None
+    key = f"{kamp['hj']}_vs_{kamp['ud']}"
+    if key not in huk:
+        huk[key] = kamp
+        ny_huk[0] = True
+    m_sp = re.search(r"\(([^)]+)\)", txt)
+    spil = norm_hold(m_sp.group(1) if m_sp else "")
+    if not spil or "byg" in spil:
+        return None
+    hs, as_, tot = kamp["hs"], kamp["as"], kamp["hs"] + kamp["as"]
+    hj_k, ud_k = norm_hold(hj_r)[:5], norm_hold(ud_r)[:5]
+    for d in [p.strip() for p in spil.split("&")]:
+        m_tal = re.search(r"(over|under)\s+(\d+(?:\.\d+)?)", d)
+        if "kort" in d or "hjørne" in d or "hjorne" in d:
+            if not m_tal:
+                return None
+            if kamp.get("kort") is None and kamp.get("eid"):
+                kamp.update(_hent_kamp_stats(kamp["lg"], kamp["eid"]))
+                huk[key] = kamp
+                ny_huk[0] = True
+            val = kamp.get("kort") if "kort" in d else kamp.get("hjoerne")
+            if not val:
+                return None
+            gr = float(m_tal.group(2))
+            if not ((val > gr) if m_tal.group(1) == "over" else (val < gr)):
+                return False
+        elif "begge hold scorer" in d or "btts" in d:
+            if not ((hs == 0 or as_ == 0) if "nej" in d else (hs > 0 and as_ > 0)):
+                return False
+        elif m_tal:
+            gr = float(m_tal.group(2))
+            if not ((tot > gr) if m_tal.group(1) == "over" else (tot < gr)):
+                return False
+        elif "el. uafgjort" in d or "eller uafgjort" in d or "1x" in d or "x2" in d:
+            if (hj_k in d and not (hs >= as_)) or (ud_k in d and not (as_ >= hs)):
+                return False
+        elif "vinder" in d:
+            if (hj_k in d and not (hs > as_)) or (ud_k in d and not (as_ > hs)):
+                return False
+        else:
+            return None
+    return True
