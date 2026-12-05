@@ -3,7 +3,16 @@ import os
 import traceback
 import streamlit as st
 
-VIS_BETA_TJEK = True
+ADMIN_NOEGLE = "admin"
+
+
+def _er_web_admin():
+    try:
+        val = str(st.query_params.get(ADMIN_NOEGLE, "")).strip().lower()
+        return val in ("1", "true", "ja")
+    except Exception:
+        return False
+
 
 def _scan_repo():
     rapport = []
@@ -22,11 +31,16 @@ def _scan_repo():
                     rapport.append({"fil": sti, "tegn": 0, "funktioner": [], "fejl": str(e)})
     return rapport
 
+
 def vis_system_tjek():
-    if not VIS_BETA_TJEK:
+    if not _er_web_admin():
         return
+    st.markdown(
+        "<style>@media all and (display-mode: standalone) { .stExpander { display: none !important; } }</style>",
+        unsafe_allow_html=True,
+    )
     uid = len(traceback.extract_stack())
-    with st.expander("🔧 Beta Systemtjek & Arkitektur-kort", expanded=True):
+    with st.expander("🔧 Beta Systemtjek & Arkitektur-kort (Kun Web)", expanded=False):
         rapport = _scan_repo()
         for ff in [r for r in rapport if r["fejl"]]:
             st.error(f"Syntaksfejl i {ff['fil']}: {ff['fejl']}")
@@ -52,4 +66,3 @@ def vis_system_tjek():
             st.info(st.session_state["sys_dom_res"])
 
         kort = "\n".join(f"- {r['fil']} ({r['tegn']}t): {', '.join(r['funktioner'])}" for r in rapport)
-        st.text_area("📋 Live Arkitektur-kort:", kort, height=130, key=f"sys_kort_{uid}")
