@@ -21,32 +21,54 @@ def _find_url(navn):
     return "https://www" + _P + "google" + _P + "dk/search?q=" + str(navn).replace(" ", "+")
 
 
-def _byg_liste(top_bm=None, genkendt_bm=None):
+def _udtraek_sider(kampe, genkendt_bm=None):
+    b365, k1, k2 = 1.0, 1.0, 1.0
+    k1_n, k2_n = "", ""
+    har_odds = False
+
+    for k in kampe:
+        if k.get("b365"):
+            har_odds = True
+            b365 *= float(k.get("b365", 1.0))
+            k1 *= float(k.get("konk1", 1.0))
+            k2 *= float(k.get("konk2", 1.0))
+            k1_n = k.get("konk1_navn") or k1_n
+            k2_n = k.get("konk2_navn") or k2_n
+
     liste = []
-    if top_bm:
-        liste.extend(top_bm)
+    if har_odds:
+        par = [("Bet365", round(b365, 2))]
+        if k1_n:
+            par.append((k1_n, round(k1, 2)))
+        if k2_n:
+            par.append((k2_n, round(k2, 2)))
+        par.sort(key=lambda x: x[1], reverse=True)
+        for i, (navn, samlet) in enumerate(par):
+            tag = " (Bedste odds)" if i == 0 else ""
+            liste.append(f"{navn} @ {samlet}{tag}")
+
     if genkendt_bm:
         for b in BOOKMAKERE:
-            if b.lower() in str(genkendt_bm).lower() and b not in liste:
+            if b.lower() in str(genkendt_bm).lower() and not any(b in x for x in liste):
                 liste.insert(0, b)
+
     for b in BOOKMAKERE:
-        if not any(b.lower() in eks.lower() for eks in liste):
+        if not any(b.lower() in x.lower() for x in liste):
             liste.append(b)
     return liste
 
 
-def formater_kupon_tekst(kampe):
+def _formater_tekst(kampe):
     linjer = []
     for k in kampe:
         kamp = k.get("kamp") or f"{k.get('hjemme', '')} - {k.get('ude', '')}".strip(" -")
-        spil = k.get("spil") or k.get("valg") or ""
-        odds = k.get("odds")
-        odds_str = f" @ {odds}" if odds else ""
-        linjer.append(f"{kamp} | {spil}{odds_str}".strip())
+        spil = k.get("valg") or k.get("spil") or ""
+        odds = k.get("b365") or k.get("odds")
+        linjer.append(f"{kamp} | {spil}" + (f" @ {odds}" if odds else ""))
     return "\n".join(linjer)
 
 
-def vis_bookmaker_henvisning(kampe, top_bm=None, genkendt_bm=None, key_prefix="bm"):
+def vis_bookmaker_henvisning(kampe, genkendt_bm=None, key_prefix="bm"):
     if not kampe:
         return
     st.markdown("---")
@@ -59,14 +81,14 @@ def vis_bookmaker_henvisning(kampe, top_bm=None, genkendt_bm=None, key_prefix="b
     if svar != "Ja, vaelg bookmaker":
         return
 
-    sider = _byg_liste(top_bm=top_bm, genkendt_bm=genkendt_bm)
     valgt = st.selectbox(
-        "Vaelg den side du vil spille paa:",
-        sider,
+        "Hvilken side vil du spille paa?",
+        _udtraek_sider(kampe, genkendt_bm=genkendt_bm),
         key=f"{key_prefix}_valg",
     )
     url = _find_url(valgt)
-    tekst = formater_kupon_tekst(kampe)
+    tekst = _formater_tekst(kampe)
+    navn_rent = valgt.split(" @")[0]
 
     html = f"""
     <button id="b_{key_prefix}" style="
@@ -77,7 +99,7 @@ def vis_bookmaker_henvisning(kampe, top_bm=None, genkendt_bm=None, key_prefix="b
       const b = document.getElementById("b_{key_prefix}");
       const txt = {json.dumps(tekst)};
       const url = {json.dumps(url)};
-      b.textContent = {json.dumps(f"Kopier rettet kupon & aabn {valgt}")};
+      b.textContent = {json.dumps(f"Kopier kupon & aabn {navn_rent}")};
       b.onclick = async () => {{
         try {{ await navigator.clipboard.writeText(txt); }} catch (e) {{}}
         b.textContent = "Kopieret! Aabner...";
