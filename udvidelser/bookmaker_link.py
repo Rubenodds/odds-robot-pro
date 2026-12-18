@@ -1,47 +1,88 @@
+import json
 import streamlit as st
 import streamlit.components.v1 as components
 
 _P = chr(46)
 
 BOOKMAKERE = {
-    "Bet365": f"https://www{_P}bet365{_P}dk/",
-    "Danske Spil": f"https://danskespil{_P}dk/oddset",
-    "Unibet": f"https://www{_P}unibet{_P}dk/betting",
-    "Betano": f"https://www{_P}betano{_P}dk/",
+    "Bet365": "https://www" + _P + "bet365" + _P + "dk",
+    "Unibet": "https://www" + _P + "unibet" + _P + "dk/betting/sports/home",
+    "Danske Spil": "https://danskespil" + _P + "dk/oddset",
+    "NordicBet": "https://www" + _P + "nordicbet" + _P + "dk/betting",
+    "Betano": "https://www" + _P + "betano" + _P + "dk",
+    "Expekt": "https://www" + _P + "expekt" + _P + "dk/sport",
 }
 
-def _kopier_js(tekst, knap_id):
-    safe = str(tekst or "").replace("\\", "\\\\").replace("`", "\\`").replace("$", "\\$")
-    components.html(
-        f"""
-        <button id="{knap_id}" style="width:100%;padding:8px 12px;border-radius:8px;
-        border:1px solid #334155;background:#1e293b;color:#f8fafc;font-weight:600;
-        font-size:14px;cursor:pointer;">📋 Kopier spil</button>
-        <script>
-        document.getElementById("{knap_id}").onclick = function() {{
-            navigator.clipboard.writeText(`{safe}`);
-            this.innerText = "✅ Kopieret!";
-            this.style.background = "#16a34a";
-        }};
-        </script>
-        """,
-        height=44,
-    )
 
-def vis_bookmaker_genvej(kamp_navn, spil_tekst, uid="bm"):
+def _find_url(navn):
+    for k, url in BOOKMAKERE.items():
+        if k.lower() in str(navn).lower():
+            return url
+    return "https://www" + _P + "google" + _P + "dk/search?q=" + str(navn).replace(" ", "+")
+
+
+def _byg_liste(top_bm=None, genkendt_bm=None):
+    liste = []
+    if top_bm:
+        liste.extend(top_bm)
+    if genkendt_bm:
+        for b in BOOKMAKERE:
+            if b.lower() in str(genkendt_bm).lower() and b not in liste:
+                liste.insert(0, b)
+    for b in BOOKMAKERE:
+        if not any(b.lower() in eks.lower() for eks in liste):
+            liste.append(b)
+    return liste
+
+
+def formater_kupon_tekst(kampe):
+    linjer = []
+    for k in kampe:
+        kamp = k.get("kamp") or f"{k.get('hjemme', '')} - {k.get('ude', '')}".strip(" -")
+        spil = k.get("spil") or k.get("valg") or ""
+        odds = k.get("odds")
+        odds_str = f" @ {odds}" if odds else ""
+        linjer.append(f"{kamp} | {spil}{odds_str}".strip())
+    return "\n".join(linjer)
+
+
+def vis_bookmaker_henvisning(kampe, top_bm=None, genkendt_bm=None, key_prefix="bm"):
+    if not kampe:
+        return
+    st.markdown("---")
+    svar = st.radio(
+        "Vil du henvises til en bookmaker for at spille kuponen?",
+        ["Nej tak", "Ja, vaelg bookmaker"],
+        horizontal=True,
+        key=f"{key_prefix}_svar",
+    )
+    if svar != "Ja, vaelg bookmaker":
+        return
+
+    sider = _byg_liste(top_bm=top_bm, genkendt_bm=genkendt_bm)
     valgt = st.selectbox(
-        "Bookmaker",
-        list(BOOKMAKERE.keys()),
-        index=list(BOOKMAKERE.keys()).index(st.session_state.get("foretrukken_bm", "Bet365")),
-        key=f"bm_sel_{uid}",
-        label_visibility="collapsed",
+        "Vaelg den side du vil spille paa:",
+        sider,
+        key=f"{key_prefix}_valg",
     )
-    st.session_state["foretrukken_bm"] = valgt
-    url = BOOKMAKERE[valgt]
-    kopi_txt = f"{kamp_navn} | {spil_tekst}".strip(" |")
+    url = _find_url(valgt)
+    tekst = formater_kupon_tekst(kampe)
 
-    c1, c2 = st.columns(2)
-    with c1:
-        _kopier_js(kopi_txt, f"btn_cp_{uid}")
-    with c2:
-        st.link_button(f"🔗 Åbn {valgt}", url, use_container_width=True)
+    html = f"""
+    <button id="b_{key_prefix}" style="
+      width:100%;padding:12px 16px;border:none;border-radius:10px;
+      background:#16a34a;color:#fff;font-weight:700;font-size:15px;
+      cursor:pointer;"></button>
+    <script>
+      const b = document.getElementById("b_{key_prefix}");
+      const txt = {json.dumps(tekst)};
+      const url = {json.dumps(url)};
+      b.textContent = {json.dumps(f"Kopier rettet kupon & aabn {valgt}")};
+      b.onclick = async () => {{
+        try {{ await navigator.clipboard.writeText(txt); }} catch (e) {{}}
+        b.textContent = "Kopieret! Aabner...";
+        window.open(url, "_blank", "noopener");
+      }};
+    </script>
+    """
+    components.html(html, height=54)
