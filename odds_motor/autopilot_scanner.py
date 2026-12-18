@@ -2,6 +2,7 @@ import math, streamlit as st
 from tidsstyring import dansk_tid
 from odds_motor import liga_favoritter, byg_kupon, kamp_intelligens, manuel_hjaelp as mh, autopilot_hjaelp as ah, autopilot_kamp_feed as kf
 from historik import gem_data
+from udvidelser.bookmaker_link import vis_bookmaker_henvisning
 
 ALLE_MARKEDER = ["Standard (Mål / Kampvinder)", "Hjørnespark (Over/Under & Flest)", "Spillerskud & Skud på mål", "Tacklinger & Målmandsredninger", "Kort-sandsynlighed (Gule/Røde)", "Målscorer (Anytime/Første)", "Offsides"]
 
@@ -98,9 +99,9 @@ def vis_autopilot_scanner():
             kr = st.number_input("Indsats (kr.):", min_value=1.0, value=100.0, step=10.0, key="auto_kr")
             if ok_msg := st.session_state.get("auto_gemt_ok"):
                 st.success(ok_msg)
+                vis_bookmaker_henvisning(valgte, top3=top3, key_prefix="auto_bm")
             else:
                 st.button("🚀 SPILLET", type="primary", key="btn_auto_spillet", on_click=_gem_auto_cb, args=(valgte, bo, kr))
-
 
 from udvidelser.system_tjek import vis_system_tjek
 vis_system_tjek()
