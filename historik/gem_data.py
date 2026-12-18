@@ -8,10 +8,12 @@ import urllib.error
 from datetime import datetime
 from zoneinfo import ZoneInfo
 import streamlit as st
+from udvidelser.bookmaker_link import vis_bookmaker_henvisning
 
 FIL_STI = "historik/gemte_kuponer.json"
 LOKAL_STI = os.path.join("historik", "backup_kuponer.json")
 _SYNC_LAAS = threading.Lock()
+_P = chr(46)
 
 
 def _dansk_tid():
@@ -36,7 +38,7 @@ def _gh_cfg():
 
 
 def _gh_url(repo):
-    host = ".".join(["api", "github", "com"])
+    host = _P.join(["api", "github", "com"])
     return f"https://{host}/repos/{repo}/contents/{FIL_STI}"
 
 
@@ -166,6 +168,7 @@ def gem_kupon_i_historik(*args, **kwargs):
     if nu - float(st.session_state.get("_sidste_gem_tid", 0.0)) < 1.5:
         if msg := st.session_state.get("sidste_gem_ok"):
             _vis_groen_bekraeftelse(msg)
+        vis_bookmaker_henvisning()
         return True
     st.session_state["_sidste_gem_tid"] = nu
 
@@ -208,6 +211,7 @@ def gem_kupon_i_historik(*args, **kwargs):
     st.session_state["sidste_gem_ok"] = msg
     _vis_groen_bekraeftelse(msg)
     st.toast(msg, icon="✅")
+    vis_bookmaker_henvisning(kampe, genkendt_bm=kilde, key_prefix=f"bm_{nyt_id}")
     return True
 
 
