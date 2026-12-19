@@ -1,6 +1,13 @@
 from concurrent.futures import ThreadPoolExecutor
 from odds_motor.kamp_hjaelp import HOLD_BY, hent_summary_data, hent_vejr_direkte
 
+try:
+    from udvidelser.trup_og_form import analyser_trup_og_form
+    from udvidelser.halvleg_h2h_visning import hent_hjemme_ude_tendens
+except Exception:
+    analyser_trup_og_form = None
+    hent_hjemme_ude_tendens = None
+
 LIGA_TIL_SLUG = {
     "bundesliga": "ger.1", "2. bundesliga": "ger.2", "premier league": "eng.1",
     "championship": "eng.2", "la liga": "esp.1", "laliga": "esp.1",
@@ -38,11 +45,13 @@ def hurtig_kontekst(comp, hj, ud, slug="all"):
     teams = comp.get("competitors") or []
     h_obj = next((c for c in teams if c.get("homeAway") == "home"), {})
     u_obj = next((c for c in teams if c.get("homeAway") == "away"), {})
+    hj_id = str((h_obj.get("team") or {}).get("id") or "")
+    ud_id = str((u_obj.get("team") or {}).get("id") or "")
     hj_form = h_obj.get("form") or next((r.get("summary") for r in (h_obj.get("records") or []) if r.get("type") == "total"), "Ukendt")
     ud_form = u_obj.get("form") or next((r.get("summary") for r in (u_obj.get("records") or []) if r.get("type") == "total"), "Ukendt")
     addr = (comp.get("venue") or {}).get("address") or {}
     by_navn = addr.get("city") or (next(iter(HOLD_BY[hj])) if hj in HOLD_BY else hj)
-    return {"ev_id": str(comp.get("id") or ""), "slug": slug, "dt_iso": comp.get("date") or "", "by": by_navn, "hj_form": hj_form, "ud_form": ud_form, "dommer": "Ikke udpeget endnu", "h2h": "", "vejr": None, "skader": 0, "justering_pct": 0.0, "odds_raw": comp.get("odds") or []}
+    return {"ev_id": str(comp.get("id") or ""), "slug": slug, "hj_id": hj_id, "ud_id": ud_id, "dt_iso": comp.get("date") or "", "by": by_navn, "hj_form": hj_form, "ud_form": ud_form, "dommer": "Ikke udpeget endnu", "h2h": "", "vejr": None, "skader": 0, "justering_pct": 0.0, "odds_raw": comp.get("odds") or []}
 
 def _udtraek_h2h(s, hj, ud):
     try:
@@ -90,6 +99,11 @@ def _berig_en_kamp(k):
                 offs = ((s.get("gameInfo") or {}).get("officials") or [])
                 dommer = next((o.get("displayName") or o.get("fullName") or "" for o in offs if o.get("displayName") or o.get("fullName")), dommer)
             ctx["h2h"] = _udtraek_h2h(s, hj, ud) or ctx.get("h2h", "")
+            if callable(analyser_trup_og_form):
+                ctx["trup_info"] = analyser_trup_og_form(s, slug, hj, ud)
+        if not er_indendoers and callable(hent_hjemme_ude_tendens):
+            ctx["hj_tendens"] = hent_hjemme_ude_tendens(slug, ctx.get("hj_id", ""), True)
+            ctx["ud_tendens"] = hent_hjemme_ude_tendens(slug, ctx.get("ud_id", ""), False)
         ctx["dommer"] = dommer or ("Indendørs" if er_indendoers else "Ikke udpeget endnu")
         ctx["vejr"] = None if er_indendoers else hent_vejr_direkte(hj, ctx.get("by", ""))
         ctx["justering_pct"] = round((1.5 if ctx["vejr"] and ctx["vejr"]["effekt"] != "Tørt & roligt" else 0.0) + (1.0 if "ikke" not in ctx["dommer"].lower() else 0.0) + min(3.0, ctx.get("skader", 0) * 0.5), 1)
