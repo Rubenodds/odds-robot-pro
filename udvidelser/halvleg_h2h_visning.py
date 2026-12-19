@@ -1,73 +1,62 @@
-import json
-import os
+import requests
 import streamlit as st
 
-try:
-    from udvidelser.historik_statistik import hent_halvlegs_tendens
-except Exception:
-    hent_halvlegs_tendens = None
+_P = chr(46)
+_ESPN = f"https://site{_P}api{_P}espn{_P}com/apis/site/v2/sports/soccer"
 
-_STI = os.path.join("historik", "kamp_hukommelse.json")
-
-
-def _indlaes_kampe():
-    if not os.path.exists(_STI):
-        return []
+@st.cache_data(ttl=21600, show_spinner=False)
+def hent_hjemme_ude_tendens(slug, team_id, er_hjemme):
+    if not slug or not team_id:
+        return {"n": 0, "ppg": 0.0, "pct_1h": 0, "pct_2h": 0, "kontrast": ""}
     try:
-        with open(_STI, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        return data if isinstance(data, list) else data.get("kampe", [])
+        r = requests.get(f"{_ESPN}/{slug}/teams/{team_id}/schedule", timeout=5)
+        if r.status_code != 200:
+            return {"n": 0, "ppg": 0.0, "pct_1h": 0, "pct_2h": 0, "kontrast": ""}
+        alle_pt, rolle_pt, n, m1h, o15_2h = [], [], 0, 0, 0
+        for ev in (r.json().get("events") or []):
+            comp = (ev.get("competitions") or [{}])[0]
+            if not (comp.get("status") or {}).get("type", {}).get("completed"):
+                continue
+            cs = comp.get("competitors") or []
+            mig = next((c for c in cs if str((c.get("team") or {}).get("id")) == str(team_id)), None)
+            mod = next((c for c in cs if str((c.get("team") or {}).get("id")) != str(team_id)), None)
+            if not mig or not mod:
+                continue
+            s_mig, s_mod = int(float(mig.get("score") or 0)), int(float(mod.get("score") or 0))
+            pt = 3 if s_mig > s_mod else (1 if s_mig == s_mod else 0)
+            alle_pt.append(pt)
+            if (mig.get("homeAway") == "home") != er_hjemme:
+                continue
+            rolle_pt.append(pt)
+            n += 1
+            ls1 = mig.get("linescores") or []
+            ls2 = mod.get("linescores") or []
+            if ls1 and ls2:
+                g1 = int(float(ls1[0].get("value") or 0)) + int(float(ls2[0].get("value") or 0))
+                g2 = (s_mig + s_mod) - g1
+                if g1 >= 1:
+                    m1h += 1
+                if g2 >= 2:
+                    o15_2h += 1
+        ppg_rolle = round(sum(rolle_pt) / len(rolle_pt), 2) if rolle_pt else 0.0
+        ppg_alle = round(sum(alle_pt) / len(alle_pt), 2) if alle_pt else 0.0
+        diff = round(ppg_rolle - ppg_alle, 2)
+        kontrast = f"+{diff} PPG stærkere {'hjemme' if er_hjemme else 'ude'}" if diff >= 0.35 else (f"{diff} PPG svagere {'hjemme' if er_hjemme else 'ude'}" if diff <= -0.35 else "Stabil form")
+        return {"n": n, "ppg": ppg_rolle, "pct_1h": round((m1h / n) * 100) if n else 0, "pct_2h": round((o15_2h / n) * 100) if n else 0, "kontrast": kontrast}
     except Exception:
-        return []
+        return {"n": 0, "ppg": 0.0, "pct_1h": 0, "pct_2h": 0, "kontrast": ""}
 
-
-def _hold_halvleg(kampe, hold_lav):
-    n, m1, m2 = 0, 0, 0
-    for k in kampe:
-        kh = str(k.get("hjemmehold", "")).strip().lower()
-        ku = str(k.get("udehold", "")).strip().lower()
-        ft_h = k.get("ft_hjemme", k.get("hjemme_maal"))
-        ft_u = k.get("ft_ude", k.get("ude_maal"))
-        if hold_lav not in (kh, ku) or ft_h is None or ft_u is None:
-            continue
-        n += 1
-        ht_h, ht_u = k.get("ht_hjemme"), k.get("ht_ude")
-        if ht_h is not None and ht_u is not None:
-            g1 = ht_h if kh == hold_lav else ht_u
-            g2 = (ft_h - ht_h) if kh == hold_lav else (ft_u - ht_u)
-            m1 += max(0, int(g1))
-            m2 += max(0, int(g2))
-    return n, m1, m2
-
-
-def beregn_h2h_og_halvleg(hjemme, ude):
-    kampe = _indlaes_kampe()
-    h_lav, u_lav = hjemme.strip().lower(), ude.strip().lower()
-    h2h = [
-        k for k in kampe
-        if {str(k.get("hjemmehold", "")).strip().lower(), str(k.get("udehold", "")).strip().lower()} == {h_lav, u_lav}
-    ]
-    hk, h1, h2 = _hold_halvleg(kampe, h_lav)
-    uk, u1, u2 = _hold_halvleg(kampe, u_lav)
-    ekstra = hent_halvlegs_tendens(hjemme, ude) if callable(hent_halvlegs_tendens) else {}
-    return {
-        "h2h": h2h[-5:], "h2h_n": len(h2h),
-        "hk": hk, "h1": h1, "h2": h2,
-        "uk": uk, "u1": u1, "u2": u2,
-        "ekstra": ekstra or {},
-    }
-
-
-def vis_halvleg_h2h(hjemme, ude):
-    if not hjemme or not ude:
-        return
-    r = beregn_h2h_og_halvleg(hjemme, ude)
-    with st.expander(f"⏱️ Halvleg & H2H: {hjemme} vs {ude}", expanded=False):
-        c1, c2, c3 = st.columns(3)
-        c1.metric(f"{hjemme} (1H/2H)", f"{r['h1']}/{r['h2']}", f"{r['hk']} kampe")
-        c2.metric(f"{ude} (1H/2H)", f"{r['u1']}/{r['u2']}", f"{r['uk']} kampe")
-        c3.metric("Indbyrdes H2H", f"{r['h2h_n']} opgør")
-        for k in reversed(r["h2h"]):
-            st.caption(f"{k.get('dato', '')}: {k.get('hjemmehold')} {k.get('ft_hjemme', '?')}-{k.get('ft_ude', '?')} {k.get('udehold')}")
-        if not r["h2h"] and r["hk"] == 0 and r["uk"] == 0:
-            st.caption("Ingen afsluttede kampe i kamp_hukommelse.json endnu.")
+def vis_dybde_kort(ctx, hj, ud):
+    trup = ctx.get("trup_info") or {}
+    h_t = ctx.get("hj_tendens") or {}
+    u_t = ctx.get("ud_tendens") or {}
+    with st.expander(f"📊 Trup, Opstilling & Hjemme/Ude-form: {hj} vs {ud}", expanded=False):
+        c1, c2 = st.columns(2)
+        c1.metric(f"{hj} (Hjemme)", f"{h_t.get('ppg', 0)} PPG", f"{h_t.get('kontrast', '')} | 1H: {h_t.get('pct_1h', 0)}%")
+        c2.metric(f"{ud} (Ude)", f"{u_t.get('ppg', 0)} PPG", f"{u_t.get('kontrast', '')} | 1H: {u_t.get('pct_1h', 0)}%")
+        st.caption(f"Opstillingsstatus: {trup.get('opstilling_type', 'Ukendt')}")
+        for hold, spillere in (trup.get("opstilling") or {}).items():
+            st.write(f"**{hold}:** {', '.join(spillere)}")
+        for hold, sk in (trup.get("skader_detaljer") or {}).items():
+            if sk:
+                st.warning(f"Skader/fravær {hold}: {', '.join(sk)}")
