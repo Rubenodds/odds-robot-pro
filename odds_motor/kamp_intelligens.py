@@ -3,10 +3,10 @@ from odds_motor.kamp_hjaelp import HOLD_BY, hent_summary_data, hent_vejr_direkte
 
 try:
     from udvidelser.trup_og_form import analyser_trup_og_form
-    from udvidelser.halvleg_h2h_visning import hent_hjemme_ude_tendens
+    from udvidelser.halvleg_h2h_visning import hent_hjemme_ude_tendens_v2
 except Exception:
     analyser_trup_og_form = None
-    hent_hjemme_ude_tendens = None
+    hent_hjemme_ude_tendens_v2 = None
 
 LIGA_TIL_SLUG = {
     "bundesliga": "ger.1", "2. bundesliga": "ger.2", "premier league": "eng.1",
@@ -25,10 +25,7 @@ def _gaet_slug(k, ctx):
         if cand and str(cand) not in ("all", "uefa.nations"):
             return str(cand)
     liga_txt = str(k.get("liga") or "").lower()
-    for noegle, slug in LIGA_TIL_SLUG.items():
-        if noegle in liga_txt:
-            return slug
-    return "den.1"
+    return next((slug for noegle, slug in LIGA_TIL_SLUG.items() if noegle in liga_txt), "den.1")
 
 def til_decimal_odds(val):
     try:
@@ -45,8 +42,7 @@ def hurtig_kontekst(comp, hj, ud, slug="all"):
     teams = comp.get("competitors") or []
     h_obj = next((c for c in teams if c.get("homeAway") == "home"), {})
     u_obj = next((c for c in teams if c.get("homeAway") == "away"), {})
-    hj_id = str((h_obj.get("team") or {}).get("id") or "")
-    ud_id = str((u_obj.get("team") or {}).get("id") or "")
+    hj_id, ud_id = str((h_obj.get("team") or {}).get("id") or ""), str((u_obj.get("team") or {}).get("id") or "")
     hj_form = h_obj.get("form") or next((r.get("summary") for r in (h_obj.get("records") or []) if r.get("type") == "total"), "Ukendt")
     ud_form = u_obj.get("form") or next((r.get("summary") for r in (u_obj.get("records") or []) if r.get("type") == "total"), "Ukendt")
     addr = (comp.get("venue") or {}).get("address") or {}
@@ -94,6 +90,13 @@ def _berig_en_kamp(k):
             pass
         s = hent_summary_data(slug, ev_id) if not er_indendoers else {}
         if s:
+            h_comps = ((s.get("header") or {}).get("competitions") or [{}])[0].get("competitors") or []
+            for hc in h_comps:
+                tid = str((hc.get("team") or {}).get("id") or "")
+                if tid and hc.get("homeAway") == "home" and not ctx.get("hj_id"):
+                    ctx["hj_id"] = tid
+                elif tid and hc.get("homeAway") == "away" and not ctx.get("ud_id"):
+                    ctx["ud_id"] = tid
             ctx["skader"] = sum(len(x.get("injuries") or []) for x in (s.get("injuries") or []))
             if not dommer or "ikke" in dommer.lower():
                 offs = ((s.get("gameInfo") or {}).get("officials") or [])
@@ -101,9 +104,9 @@ def _berig_en_kamp(k):
             ctx["h2h"] = _udtraek_h2h(s, hj, ud) or ctx.get("h2h", "")
             if callable(analyser_trup_og_form):
                 ctx["trup_info"] = analyser_trup_og_form(s, slug, hj, ud)
-        if not er_indendoers and callable(hent_hjemme_ude_tendens):
-            ctx["hj_tendens"] = hent_hjemme_ude_tendens(slug, ctx.get("hj_id", ""), True)
-            ctx["ud_tendens"] = hent_hjemme_ude_tendens(slug, ctx.get("ud_id", ""), False)
+        if not er_indendoers and callable(hent_hjemme_ude_tendens_v2):
+            ctx["hj_tendens"] = hent_hjemme_ude_tendens_v2(slug, ctx.get("hj_id", ""), True)
+            ctx["ud_tendens"] = hent_hjemme_ude_tendens_v2(slug, ctx.get("ud_id", ""), False)
         ctx["dommer"] = dommer or ("Indendørs" if er_indendoers else "Ikke udpeget endnu")
         ctx["vejr"] = None if er_indendoers else hent_vejr_direkte(hj, ctx.get("by", ""))
         ctx["justering_pct"] = round((1.5 if ctx["vejr"] and ctx["vejr"]["effekt"] != "Tørt & roligt" else 0.0) + (1.0 if "ikke" not in ctx["dommer"].lower() else 0.0) + min(3.0, ctx.get("skader", 0) * 0.5), 1)
