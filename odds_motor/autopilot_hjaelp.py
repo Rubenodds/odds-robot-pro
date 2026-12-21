@@ -64,9 +64,9 @@ def udvaelg_kandidater(kandidater, max_kampe, maal, runde=0):
 
 def vurder_top3(valgte):
     if not valgte:
-        return [("Marked", 1.0)], 0.0, 0.0, 1, 5
+        return [("Marked 1", 1.0), ("Marked 2", 1.0), ("Marked 3", 1.0)], 0.0, 0.0, 1, 5
     o_prim = round(math.prod(float(k.get("b365") or k.get("odds") or 1.0) for k in valgte), 2)
-    alle = [("Primær Marked", o_prim)]
+    alle = [("Primær Marked", o_prim), ("Markedsgennemsnit", o_prim), ("Reference-odds", o_prim)]
     sp = round(max(1.0, min(95.0, math.prod(float(k.get("vinderchance_pct", 55.0)) / 100.0 for k in valgte) * 100.0)), 1)
     vp = round(sp - round(100.0 / max(o_prim, 1.01), 1), 1)
     ev = (sp / 100.0) * o_prim
