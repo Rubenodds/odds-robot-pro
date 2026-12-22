@@ -85,7 +85,7 @@ def _laes_med_gemini(billede_bytes: bytes, api_key: str):
                 headers={"Content-Type": "application/json"},
                 method="POST",
             )
-            with urllib.request.urlopen(req, timeout=20) as resp:
+            with urllib.request.urlopen(req, timeout=45) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
             break
         except urllib.error.HTTPError as err:
@@ -94,6 +94,10 @@ def _laes_med_gemini(billede_bytes: bytes, api_key: str):
                 time.sleep(1.5)
                 continue
             raise
+        except (TimeoutError, urllib.error.URLError) as err:
+            sidste_fejl = err
+            time.sleep(1.5)
+            continue
 
     if data is None:
         raise sidste_fejl or RuntimeError("Alle Gemini-modeller har midlertidigt ramt kvotegrænsen (429)")
