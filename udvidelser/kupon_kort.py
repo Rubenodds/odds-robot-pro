@@ -1,8 +1,24 @@
 import html
 import math
+import textwrap
 import streamlit as st
 
 _P = chr(46)
+
+EKSEMPEL_KUPON = [
+    {
+        "kamp": "Chelsea vs Aston Villa",
+        "valg": "Byg Vaeddemaal: Chelsea + BTTS + O3 hjoernespark Chelsea",
+        "odds": 4.00,
+        "kamp_odds": 4.00,
+    },
+    {
+        "kamp": "Athletic Bilbao vs Real Betis",
+        "valg": "Byg Vaeddemaal: Real Betis + BTTS + O2 hjoernespark Bilbao + O2 hjoernespark Betis",
+        "odds": 7.00,
+        "kamp_odds": 7.00,
+    },
+]
 
 
 def _float_eller_none(raw):
@@ -83,7 +99,7 @@ def beregn_kupon_tal(valg_liste, indsats=None):
 def byg_kupon_svg(valg_liste, titel="Odds Robot Pro", tidsstempel="", indsats=None, status=""):
     tal = beregn_kupon_tal(valg_liste, indsats=indsats)
     bredde = 540
-    raekke_h = 66
+    raekke_h = 78
     top_h = 88
     bund_h = 104
     hoejde = top_h + max(1, len(valg_liste)) * raekke_h + bund_h
@@ -109,7 +125,7 @@ def byg_kupon_svg(valg_liste, titel="Odds Robot Pro", tidsstempel="", indsats=No
     else:
         for v in valg_liste:
             kamp_txt = html.escape(v["kamp"][:44])
-            valg_txt = html.escape(v["valg"][:40])
+            valg_linjer = textwrap.wrap(v["valg"], width=52)[:2]
             odds_txt = html.escape(_dk_tal(v["odds"]))
             if v["gulv_ok"] is True:
                 gulv_txt = f"50%-gulv OK (min {_dk_tal(v['gulv'])})"
@@ -123,14 +139,15 @@ def byg_kupon_svg(valg_liste, titel="Odds Robot Pro", tidsstempel="", indsats=No
             linjer.append(
                 f'<text x="30" y="{y + 22}" fill="#e2e8f0" font-family="Arial, sans-serif" font-size="13" font-weight="bold">{kamp_txt}</text>'
             )
+            for idx, vl in enumerate(valg_linjer):
+                linjer.append(
+                    f'<text x="30" y="{y + 40 + idx * 14}" fill="#cbd5e1" font-family="Arial, sans-serif" font-size="11">{html.escape(vl)}</text>'
+                )
             linjer.append(
-                f'<text x="30" y="{y + 42}" fill="#cbd5e1" font-family="Arial, sans-serif" font-size="12">{valg_txt}</text>'
+                f'<text x="30" y="{y + 70}" fill="{gulv_farve}" font-family="Arial, sans-serif" font-size="11">{html.escape(gulv_txt)}</text>'
             )
             linjer.append(
-                f'<text x="30" y="{y + 57}" fill="{gulv_farve}" font-family="Arial, sans-serif" font-size="11">{html.escape(gulv_txt)}</text>'
-            )
-            linjer.append(
-                f'<text x="510" y="{y + 34}" text-anchor="end" fill="#38bdf8" font-family="Arial, sans-serif" font-size="17" font-weight="bold">{odds_txt}</text>'
+                f'<text x="510" y="{y + 38}" text-anchor="end" fill="#38bdf8" font-family="Arial, sans-serif" font-size="17" font-weight="bold">{odds_txt}</text>'
             )
             linjer.append(
                 f'<line x1="28" y1="{y + raekke_h - 2}" x2="512" y2="{y + raekke_h - 2}" stroke="#1e293b" stroke-width="1"/>'
@@ -182,3 +199,13 @@ def vis_kupon_kort(raekker, titel="Kupon-kvittering", tidsstempel="", indsats=No
             file_name="kupon_kort.svg",
             mime="image/svg+xml",
         )
+
+
+def vis_eksempel_kupon():
+    vis_kupon_kort(
+        EKSEMPEL_KUPON,
+        titel="Odds Robot Pro - Byg Vaeddemaal",
+        tidsstempel="22-12-2026 kl. 19:35",
+        indsats=100.0,
+        status="Manuelt aflast",
+    )
