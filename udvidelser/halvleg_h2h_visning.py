@@ -3,6 +3,7 @@ import streamlit as st
 
 _P = chr(46)
 _ESPN = f"https://site{_P}api{_P}espn{_P}com/apis/site/v2/sports/soccer"
+_MAKS_SUMMARY = 5
 
 
 def _tal(raw):
@@ -44,6 +45,32 @@ def _formater_ht(t):
     return f"1H O0,5: {s1} | 2H O1,5: {s2} ({stik})"
 
 
+@st.cache_data(ttl=86400, show_spinner=False)
+def _hent_pause_maal_fra_summary(slug, event_id):
+    if not slug or not event_id:
+        return None
+    try:
+        r = requests.get(f"{_ESPN}/{slug}/summary", params={"event": str(event_id)}, timeout=4)
+        if r.status_code != 200:
+            return None
+        header = r.json().get("header") or {}
+        comp = (header.get("competitions") or [{}])[0]
+        cs = comp.get("competitors") or []
+        if len(cs) < 2:
+            return None
+        ls1 = cs[0].get("linescores") or []
+        ls2 = cs[1].get("linescores") or []
+        if not ls1 or not ls2:
+            return None
+        ht1 = _tal(ls1[0])
+        ht2 = _tal(ls2[0])
+        if ht1 is None or ht2 is None or ht1 < 0 or ht2 < 0:
+            return None
+        return ht1 + ht2
+    except Exception:
+        return None
+
+
 @st.cache_data(ttl=21600, show_spinner=False)
 def hent_hjemme_ude_tendens_v2(slug, team_id, er_hjemme):
     if not slug or not team_id:
@@ -53,6 +80,7 @@ def hent_hjemme_ude_tendens_v2(slug, team_id, er_hjemme):
         if r.status_code != 200:
             return _tom_tendens()
         alle_pt, rolle_pt, n_ht, m1h, o15_2h = [], [], 0, 0, 0
+        mangler_ht = []
         for ev in (r.json().get("events") or []):
             comp = (ev.get("competitions") or [{}])[0]
             if not (comp.get("status") or {}).get("type", {}).get("completed"):
@@ -72,6 +100,7 @@ def hent_hjemme_ude_tendens_v2(slug, team_id, er_hjemme):
             s_mod = _tal(mod.get("score"))
             if s_mig is None or s_mod is None:
                 continue
+            total_maal = s_mig + s_mod
             pt = 3 if s_mig > s_mod else (1 if s_mig == s_mod else 0)
             alle_pt.append(pt)
             if (mig.get("homeAway") == "home") != bool(er_hjemme):
@@ -79,18 +108,36 @@ def hent_hjemme_ude_tendens_v2(slug, team_id, er_hjemme):
             rolle_pt.append(pt)
             ls1 = mig.get("linescores") or []
             ls2 = mod.get("linescores") or []
+            g1 = None
             if ls1 and ls2:
                 ht1 = _tal(ls1[0])
                 ht2 = _tal(ls2[0])
-                if ht1 is not None and ht2 is not None:
+                if ht1 is not None and ht2 is not None and ht1 >= 0 and ht2 >= 0:
                     g1 = ht1 + ht2
-                    g2 = (s_mig + s_mod) - g1
-                    if g2 >= 0:
-                        n_ht += 1
-                        if g1 >= 1:
-                            m1h += 1
-                        if g2 >= 2:
-                            o15_2h += 1
+            if g1 is not None:
+                g2 = total_maal - g1
+                if g2 >= 0:
+                    n_ht += 1
+                    if g1 >= 1:
+                        m1h += 1
+                    if g2 >= 2:
+                        o15_2h += 1
+            else:
+                ev_id = ev.get("id") or comp.get("id")
+                if ev_id:
+                    mangler_ht.append((str(ev_id), total_maal))
+        if n_ht == 0 and mangler_ht:
+            for ev_id, total_maal in mangler_ht[-_MAKS_SUMMARY:]:
+                g1 = _hent_pause_maal_fra_summary(slug, ev_id)
+                if g1 is None:
+                    continue
+                g2 = total_maal - g1
+                if g2 >= 0:
+                    n_ht += 1
+                    if g1 >= 1:
+                        m1h += 1
+                    if g2 >= 2:
+                        o15_2h += 1
         ppg_r = round(sum(rolle_pt) / len(rolle_pt), 2) if rolle_pt else None
         ppg_a = round(sum(alle_pt) / len(alle_pt), 2) if alle_pt else None
         diff = round(ppg_r - ppg_a, 2) if (ppg_r is not None and ppg_a is not None) else 0.0
