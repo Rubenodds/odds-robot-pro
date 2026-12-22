@@ -12,6 +12,7 @@ _BAAND = (
 
 _VUNDET = {"vundet", "won", "win", "w", "gevinst", "1"}
 _TABT = {"tabt", "lost", "loss", "l", "tab", "0"}
+_UNDER_NOEGLER = ("kampe", "valg_liste", "ben", "raekker")
 
 def _odds_eller_none(raw):
     if isinstance(raw, dict):
@@ -46,12 +47,33 @@ def _afgoerelse_bool(r):
         return False
     return None
 
-def _filtrer_sport(raekker, sport=None):
-    oensket = str(sport or "").strip().lower()
-    ud = []
+def pak_kuponer_ud(raekker):
+    enkelte = []
     for r in (raekker or []):
         if not isinstance(r, dict):
             continue
+        under = None
+        for noegle in _UNDER_NOEGLER:
+            kandidat = r.get(noegle)
+            if isinstance(kandidat, list) and kandidat:
+                under = kandidat
+                break
+        if not under:
+            enkelte.append(r)
+            continue
+        for ben in under:
+            if not isinstance(ben, dict):
+                continue
+            kopi = dict(ben)
+            if "sport" not in kopi and r.get("sport"):
+                kopi["sport"] = r.get("sport")
+            enkelte.append(kopi)
+    return enkelte
+
+def _filtrer_sport(raekker, sport=None):
+    oensket = str(sport or "").strip().lower()
+    ud = []
+    for r in pak_kuponer_ud(raekker):
         if oensket:
             r_sport = str(r.get("sport") or "fodbold").strip().lower()
             if r_sport != oensket:
