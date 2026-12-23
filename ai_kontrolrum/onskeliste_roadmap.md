@@ -34,3 +34,40 @@ Opdateret: 23-12-2026 kl. 11:05 (Dansk tid) | Live: a4fvsw9j8o.streamlit.app | R
 - **4. Oprydning af gammel UI-tekst (kun ved direkte ordre):** En låst historik-overskrift nævner stadig `Supabase` i live-appen, selv om projektet kører uden Supabase; rør den ikke uden direkte ordre.
 - **5. Hurtig PWA-forside på PC (senere):** Separat frontend-lag på Cloudflare Pages mod de eksisterende Python-moduler.
 - **Arkiveret / Fravalgt (18-12-2026):** Aktiv bookmaker-genvej (`udvidelser/bookmaker_link.py`) er fravalgt, da bookmakere blokerer automatisk overførsel af kuponkurv, og erstattet af en passiv no-op stub, da låste `gem_data.py` importerer `vis_bookmaker_henvisning`.
+
+# Odds Robot Pro - Onskeliste og Roadmap
+
+Opdateret: 23-12-2026 kl. 12:59 (dansk tid)
+Repo: Rubenodds/odds-robot-pro (main, Python 3.14)
+Live: a4fvsw9j8o (Streamlit Cloud)
+
+## Arkitektur- og sikkerhedsregler (uroerlige)
+1. Laaste filer (100 % urorte): app.py (2885t), autopilot_scanner.py, manuel_scanner.py, billed_ocr.py (timeout=45 og fallback), billed_parser.py, gem_data.py (GitHub-synkroniseret brugeradskillelse via ?bruger=<kode> i historik/brugere/kuponer_<hash>.json og 0-stillet start uden profil), regnskab_visning.py, kamp_hukommelse.py, auto_afgoer.py, regnskab_detaljer.py.
+2. Alt nyt bygges isoleret i udvidelser/, odds_motor/, historik/ eller ai_kontrolrum/. Bookmaker-agnostisk parsing.
+3. Modulaere, korte filer (nemme at kopiere fra telefon). URL'er med _P = chr(46). Ingen emojis i .py-kode uden for strenge. Visuel skala: stjerner=value, flammer=risiko, medaljer=hoejeste odds, naal=fokus-liga.
+4. Nul fake/random data. Mappe 3 har 50 %-odds-gulv. Standardindsats 100 kr., 0-stillet start (0,00 kr.), gem kun ved aktivt tryk paa Spillet. Intet der pauser ved inaktivitet. Ingen Supabase. Kun ai_kontrolrum/onskeliste_roadmap.md som fredet systemhukommelse.
+5. Udfordr ideer proaktivt, ryd doede funktioner, hold denne fil fuldt flettet med dansk tid, og udsted frisk startnoegle ved aendringer.
+
+## Aktuel status (45 aktive filer paa main, Python 3.14)
+- odds_motor/reel_vaerdi.py: Marginfri fair odds (beregn_fair_odds_gruppe), reel EV + spring_nr2_pct (beregn_reel_vaerdi), 50 %-odds-gulv og kvart-Kelly indsatsstyring (anbefal_indsats: 100 kr. standard ved n < 30, 25-200 kr. spaend ved n >= 30).
+- udvidelser/odds_afvigelse.py: Afvigelsesscanner (analyser_marked_afvigelse, scan_odds_afvigelser, vis_afvigelse_boks) koblet paa odds_motor/reel_vaerdi.py med min. 3 udbydere, +15 % over median og filter-bevidst session-cache.
+- udvidelser/halvleg_h2h_visning.py: Summary-fallback, maks. 5 kampe, ttl=86400.
+- udvidelser/bruger_adskillelse.py: JSON-backup download + dubletfri import.
+- historik/clv_tjek.py (med pak_kuponer_ud), odds_motor/sports_regler.py, udvidelser/kupon_kort.py og aerlige maal-odds i odds_motor/billed_hjaelp.py.
+- udvidelser/bookmaker_link.py: Beholdt som passiv no-op stub under fodbold-testen.
+
+## Prioriteret roadmap
+
+### 1. NAEESTE: Live-test paa fodbold med ?bruger=<din_kode>
+- Maal: Saml mindst 30 rigtige afgjorte fodboldspil (100 kr. standardindsats, gem kun ved aktivt tryk paa Spillet) og evaluer dem i historik/clv_tjek.py.
+- Kontrolpunkt: Foerst ved n >= 30 maa anbefal_indsats skrue op eller ned mellem 25 kr. og 200 kr.
+- Oprydning efter test: Vurder om udvidelser/bookmaker_link.py skal slettes eller kobles paa PWA-forsiden.
+
+### 2. Nye sportsgrene (dart, tennis m.fl.)
+- Status: Sat paa vent til efter fodbold-testen er evalueret.
+
+### 3. CSV/Excel/SQLite-import samt offsides/maalspark
+- Status: Afventer resultater fra live-testen.
+
+### 4. 1-sekunds Cloudflare Pages PWA-forside paa PC
+- Status: Senere fase oven paa de isolerede Python-moduler.
