@@ -6,7 +6,7 @@ from udvidelser.special_api import (
     konverter_til_afvigelse_markeder,
 )
 from udvidelser.special_markeder import udtraek_alle_tilbud
-from odds_motor.afvigelse import vis_afvigelse_boks
+from odds_motor.afvigelse import dk_tal, scan_odds_afvigelser
 
 _P = chr(46)
 
@@ -84,16 +84,29 @@ def tjek_kupon_spil_mod_marked(kamp, scannet_valg, api_noegle=""):
 
 def vis_live_afvigelse_scanner(api_noegle="", min_afvigelse_pct=15.0, key_prefix="live_afv"):
     key = _hent_api_noegle(api_noegle)
-    state_key = f"{key_prefix}_alle"
-    if st.button("Hent alle ligaer (uden 12T-graense)", key=f"{key_prefix}_hent"):
+    state_key = f"{key_prefix}_fund"
+    if st.button("Scan alle ligaer for for højt sat odds", type="primary", key=f"{key_prefix}_hent"):
         alle_markeder = []
         for liga_kode in LIGA_MAP:
             events, _, _ = hent_kamp_tilbud(liga_kode, api_noegle=key)
             alle_markeder.extend(konverter_til_afvigelse_markeder(events, liga_navn=liga_kode))
-        st.session_state[state_key] = alle_markeder
-    vis_afvigelse_boks(
-        st.session_state.get(state_key) or [],
-        titel="Find odds over normalen (alle ligaer)",
-        min_afvigelse_pct=min_afvigelse_pct,
-        key_prefix=key_prefix,
-    )
+        st.session_state[state_key] = scan_odds_afvigelser(
+            alle_markeder, min_afvigelse_pct=min_afvigelse_pct
+        )
+    if state_key not in st.session_state:
+        return
+    fund = st.session_state[state_key]
+    if not fund:
+        st.caption("Ingen rigtige odds mindst 15% over medianen (min. 3 udbydere, n=0).")
+        return
+    st.caption(f"Fundne for højt satte odds: n={len(fund)}")
+    for f in fund:
+        ind = f.get("indsats_info")
+        ind_txt = f" | Forslag: **{dk_tal(ind['indsats_kr'])} kr.** ({ind['handling']})" if ind else ""
+        st.markdown(
+            f"**[{f['liga']}] {f['marked']}**  \n"
+            f"Odds: **{dk_tal(f['odds'])}** ({f['udbyder']}) mod median **{dk_tal(f['median_oevrige'])}** "
+            f"(+{dk_tal(f['afvigelse_pct'], 1)}%, nr. 2: {dk_tal(f['naest_hoejeste'])}, n={f['n_udbydere']}) "
+            f"| {'⭐' * int(f['stjerner'])} | {'🔥' * int(f['risiko'])}{ind_txt}"
+        )
+        st.caption(f"Derfor god: {f['for_spil']} {f['imod_spil']}")
