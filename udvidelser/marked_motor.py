@@ -11,6 +11,10 @@ from odds_motor.afvigelse import dk_tal, scan_odds_afvigelser
 
 _P = chr(46)
 _MAKS_EVENTS_PR_LIGA = 1
+_MIN_REAL_ODDS = 1.25
+_NORM_LOFT_ODDS = 3.50
+_HOEJ_MIN_AFV_PCT = 50.0
+_HOEJ_MIN_NR2_PCT = 25.0
 
 def _hent_api_noegle(api_noegle=""):
     if api_noegle:
@@ -19,6 +23,16 @@ def _hent_api_noegle(api_noegle=""):
         return str(st.secrets.get("ODDS_API_KEY", "")).strip()
     except Exception:
         return ""
+
+def _er_aegte_afvigelse(f):
+    odds = float(f.get("odds") or 0.0)
+    afv = float(f.get("afvigelse_pct") or 0.0)
+    nr2_pct = float(f.get("spring_nr2_pct") or 0.0)
+    if odds < _MIN_REAL_ODDS:
+        return False
+    if odds > _NORM_LOFT_ODDS:
+        return afv >= _HOEJ_MIN_AFV_PCT and nr2_pct >= _HOEJ_MIN_NR2_PCT
+    return True
 
 def hent_reelle_muligheder(kamp, api_noegle=""):
     liga = kamp.get("liga_kode", f"eng{_P}1")
@@ -107,10 +121,11 @@ def vis_live_afvigelse_scanner(api_noegle="", min_afvigelse_pct=15.0, key_prefix
                             sidste_rest = d_rest
                         alle_markeder.extend(konverter_til_afvigelse_markeder(detalje, liga_navn=liga_kode))
             alle_markeder.extend(hent_ekstra_props_markeder(liga_kode))
-        st.session_state[meta_key] = (antal_events, len(alle_markeder), sidste_rest)
-        st.session_state[state_key] = scan_odds_afvigelser(
+        ra_fund = scan_odds_afvigelser(
             alle_markeder, min_afvigelse_pct=min_afvigelse_pct
         )
+        st.session_state[meta_key] = (antal_events, len(alle_markeder), sidste_rest)
+        st.session_state[state_key] = [f for f in ra_fund if _er_aegte_afvigelse(f)]
     if state_key not in st.session_state:
         return
     ev_n, mk_n, rest_n = st.session_state.get(meta_key, (0, 0, None))
@@ -118,9 +133,9 @@ def vis_live_afvigelse_scanner(api_noegle="", min_afvigelse_pct=15.0, key_prefix
     st.caption(f"Tjekket: {ev_n} kampe | {mk_n} markeder hentet{rest_txt}.")
     fund = st.session_state[state_key]
     if not fund:
-        st.caption("Ingen side fundet med mindst +15% over de andre sider (sammenlignet mod mindst 2 andre sider, n=0).")
+        st.caption("Ingen markante afvigelser over de andre sider fundet (n=0).")
         return
-    st.caption(f"Fundne for højt satte odds: n={len(fund)}")
+    st.caption(f"Fundne markante afvigelser: n={len(fund)}")
     for f in fund:
         ind = f.get("indsats_info")
         ind_txt = f" | Forslag: **{dk_tal(ind['indsats_kr'])} kr.** ({ind['handling']})" if ind else ""
