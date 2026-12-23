@@ -6,9 +6,11 @@ from udvidelser.special_api import (
     konverter_til_afvigelse_markeder,
 )
 from udvidelser.special_markeder import udtraek_alle_tilbud
+from udvidelser.ekstra_props import hent_ekstra_props_markeder
 from odds_motor.afvigelse import dk_tal, scan_odds_afvigelser
 
 _P = chr(46)
+_MAKS_EVENTS_PR_LIGA = 1
 
 def _hent_api_noegle(api_noegle=""):
     if api_noegle:
@@ -89,18 +91,31 @@ def vis_live_afvigelse_scanner(api_noegle="", min_afvigelse_pct=15.0, key_prefix
     if st.button("Scan alle ligaer for for højt sat odds", type="primary", key=f"{key_prefix}_hent"):
         alle_markeder = []
         antal_events = 0
+        sidste_rest = None
         for liga_kode in LIGA_MAP:
-            events, _, _ = hent_kamp_tilbud(liga_kode, api_noegle=key)
-            antal_events += len(events) if isinstance(events, list) else 0
-            alle_markeder.extend(konverter_til_afvigelse_markeder(events, liga_navn=liga_kode))
-        st.session_state[meta_key] = (antal_events, len(alle_markeder))
+            events, rest, _ = hent_kamp_tilbud(liga_kode, api_noegle=key)
+            if rest is not None:
+                sidste_rest = rest
+            if isinstance(events, list):
+                antal_events += len(events)
+                alle_markeder.extend(konverter_til_afvigelse_markeder(events, liga_navn=liga_kode))
+                for ev in events[:_MAKS_EVENTS_PR_LIGA]:
+                    ev_id = str(ev.get("id") or "").strip() if isinstance(ev, dict) else ""
+                    if ev_id:
+                        detalje, d_rest, _ = hent_kamp_tilbud(liga_kode, event_id=ev_id, api_noegle=key)
+                        if d_rest is not None:
+                            sidste_rest = d_rest
+                        alle_markeder.extend(konverter_til_afvigelse_markeder(detalje, liga_navn=liga_kode))
+            alle_markeder.extend(hent_ekstra_props_markeder(liga_kode))
+        st.session_state[meta_key] = (antal_events, len(alle_markeder), sidste_rest)
         st.session_state[state_key] = scan_odds_afvigelser(
             alle_markeder, min_afvigelse_pct=min_afvigelse_pct
         )
     if state_key not in st.session_state:
         return
-    ev_n, mk_n = st.session_state.get(meta_key, (0, 0))
-    st.caption(f"Tjekket: {ev_n} kampe | {mk_n} markeder hentet fra API.")
+    ev_n, mk_n, rest_n = st.session_state.get(meta_key, (0, 0, None))
+    rest_txt = f" | Kreditter tilbage: {rest_n}" if rest_n is not None else ""
+    st.caption(f"Tjekket: {ev_n} kampe | {mk_n} markeder hentet{rest_txt}.")
     fund = st.session_state[state_key]
     if not fund:
         st.caption("Ingen side fundet med mindst +15% over de andre sider (sammenlignet mod mindst 2 andre sider, n=0).")
