@@ -7,6 +7,7 @@ from udvidelser.special_api import (
 )
 from udvidelser.special_markeder import udtraek_alle_tilbud
 from udvidelser.ekstra_props import hent_ekstra_props_markeder
+from historik.afvigelse_historik import vurder_mod_historik
 from odds_motor.afvigelse import dk_tal, scan_odds_afvigelser
 
 _P = chr(46)
@@ -146,3 +147,4 @@ def vis_live_afvigelse_scanner(api_noegle="", min_afvigelse_pct=15.0, key_prefix
             f"| {'⭐' * int(f['stjerner'])} | {'🔥' * int(f['risiko'])}{ind_txt}"
         )
         st.caption(f"Derfor god: {f['for_spil']} {f['imod_spil']}")
+        st.caption(vurder_mod_historik(f["liga"], f["marked"], f["odds"]))
