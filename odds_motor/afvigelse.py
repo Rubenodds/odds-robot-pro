@@ -4,7 +4,6 @@ import streamlit as st
 
 _P = chr(46)
 
-
 def _gyldigt_odds(raw):
     if isinstance(raw, dict):
         raw = raw.get("value", raw.get("displayValue"))
@@ -18,12 +17,55 @@ def _gyldigt_odds(raw):
     except (TypeError, ValueError):
         return None
 
-
 def _dk(val, dec=2):
     if val is None:
         return "-"
     return f"{val:.{dec}f}".replace(_P, ",")
 
+def _beregn_vaerdi_og_risiko(top_odds, afvigelse_pct, n_udbydere):
+    stjerner = max(1, min(5, int(afvigelse_pct // 10)))
+    if top_odds < 1.80:
+        risiko = 1
+    elif top_odds < 2.50:
+        risiko = 2
+    elif top_odds < 4.00:
+        risiko = 3
+    elif top_odds < 6.50:
+        risiko = 4
+    else:
+        risiko = 5
+    if n_udbydere <= 3 and risiko < 5:
+        risiko += 1
+    return stjerner, risiko
+
+def _byg_forklaring(marked_navn, top_odds, median_oevrige, afvigelse_pct, n_udbydere):
+    impl_top = round(100.0 / top_odds, 1)
+    impl_med = round(100.0 / median_oevrige, 1)
+    kant_pct = round(impl_med - impl_top, 1)
+
+    for_spil = (
+        f"Ligger +{_dk(afvigelse_pct, 1)}% over medianen ({_dk(median_oevrige)}) "
+        f"hos {n_udbydere} udbydere; svarer til {_dk(kant_pct, 1)} procentpoint "
+        f"lavere impl. krav ({_dk(impl_top, 1)}% mod {_dk(impl_med, 1)}%)."
+    )
+
+    advarsler = []
+    lavt_navn = str(marked_navn or "").lower()
+    if "player_" in lavt_navn:
+        advarsler.append(
+            "spillermarked (tjek om blokerede skud og manglende startplads afregnes ens)"
+        )
+    if n_udbydere <= 3:
+        advarsler.append(f"lille stikproeve (kun n={n_udbydere} udbydere)")
+    if afvigelse_pct >= 50.0:
+        advarsler.append("ekstremt spring (kan vaere fejlprisning eller forskellig regel)")
+    if top_odds >= 4.00:
+        advarsler.append(f"hoejt odds ({_dk(top_odds)}) giver lav enkelt-traefchance")
+    if not advarsler:
+        advarsler.append("tjek altid startopstilling og om oddset stadig er aabent")
+
+    imod_spil = "Pas pa: " + "; ".join(advarsler) + "."
+    return for_spil, imod_spil
 
 def analyser_marked_afvigelse(
     marked_navn,
@@ -51,9 +93,19 @@ def analyser_marked_afvigelse(
     if afvigelse_pct < graense:
         return None
 
+    navn_ud = str(marked_navn or "").strip() or "Ukendt marked"
+    stjerner, risiko = _beregn_vaerdi_og_risiko(top_odds, afvigelse_pct, n)
+    for_spil, imod_spil = _byg_forklaring(
+        navn_ud,
+        top_odds,
+        median_oevrige,
+        afvigelse_pct,
+        n,
+    )
+
     return {
         "liga": str(liga or "").strip() or "Ukendt liga",
-        "marked": str(marked_navn or "").strip() or "Ukendt marked",
+        "marked": navn_ud,
         "n_udbydere": n,
         "udbyder": top_navn,
         "odds": top_odds,
@@ -61,8 +113,11 @@ def analyser_marked_afvigelse(
         "afvigelse_pct": afvigelse_pct,
         "impl_odds_pct": round(100.0 / top_odds, 1),
         "impl_median_pct": round(100.0 / median_oevrige, 1),
+        "stjerner": stjerner,
+        "risiko": risiko,
+        "for_spil": for_spil,
+        "imod_spil": imod_spil,
     }
-
 
 def scan_odds_afvigelser(
     markeder,
@@ -93,7 +148,6 @@ def scan_odds_afvigelser(
             fund.append(res)
     fund.sort(key=lambda x: x["afvigelse_pct"], reverse=True)
     return fund
-
 
 def vis_afvigelse_boks(
     markeder,
@@ -134,8 +188,11 @@ def vis_afvigelse_boks(
             return
         st.caption(f"Fundne odds over normalen: n={len(fund)}")
         for f in fund:
-            st.write(
-                f"- [{f['liga']}] {f['marked']}: {_dk(f['odds'])} ({f['udbyder']}) "
-                f"mod median {_dk(f['median_oevrige'])} "
-                f"(+{_dk(f['afvigelse_pct'], 1)}%, n={f['n_udbydere']})"
+            stjerner_txt = "⭐" * int(f["stjerner"])
+            flammer_txt = "🔥" * int(f["risiko"])
+            st.markdown(
+                f"**[{f['liga']}] {f['marked']}**  \n"
+                f"Odds: **{_dk(f['odds'])}** ({f['udbyder']}) mod median **{_dk(f['median_oevrige'])}** "
+                f"(+{_dk(f['afvigelse_pct'], 1)}%, n={f['n_udbydere']}) | {stjerner_txt} | {flammer_txt}"
             )
+            st.caption(f"Derfor god: {f['for_spil']} {f['imod_spil']}")
