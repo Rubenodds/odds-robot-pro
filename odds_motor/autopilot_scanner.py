@@ -21,6 +21,17 @@ def _gem_auto_cb(valgte, bo, kr):
 
 def vis_autopilot_scanner():
     st.subheader("🌐 1. Autopilot Scanner (Form, H2H, Dommer & Vejr)")
+    tilstand = st.radio(
+        "Søgetilstand:",
+        ["Almindelig odds-kupon", "For højt sat odds"],
+        horizontal=True,
+        key="auto_soegetilstand",
+    )
+    if tilstand == "For højt sat odds":
+        from udvidelser.marked_motor import vis_live_afvigelse_scanner
+        vis_live_afvigelse_scanner(min_afvigelse_pct=15.0, key_prefix="live_afv")
+        return
+
     favs = list(liga_favoritter.hent_favorit_ligaer())
     timer = dansk_tid.vaelg_tidsramme("auto", standard=12)
     c1, c2, c3 = st.columns(3)
