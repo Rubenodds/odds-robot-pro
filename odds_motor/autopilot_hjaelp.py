@@ -7,7 +7,8 @@ LIGA_NAVN_MAP = {
     "bundesliga": "ger.1", "serie a": "ita.1", "ligue 1": "fra.1",
     "world": "fifa.worldq.uefa",
 }
-_TEGNET_CTX_KEY = "_ap_ekstra_tegnet_ctx"
+_TEGNET_CTX = "_ap_tilstand_ctx"
+_AUTO_AFVIGELSE_PCT = 15.0
 
 
 def _gaet_liga_kode(k):
@@ -68,42 +69,32 @@ def udvaelg_kandidater(kandidater, max_kampe, maal, runde=0):
         return valgte
 
 
-def _skal_tegne_nu():
+def _vis_tilstand():
     try:
         from streamlit.runtime.scriptrunner import get_script_run_ctx
         ctx = get_script_run_ctx()
         mark = id(ctx) if ctx is not None else None
     except Exception:
         mark = None
-    if mark is None:
-        return False
-    if st.session_state.get(_TEGNET_CTX_KEY) == mark:
-        return False
-    st.session_state[_TEGNET_CTX_KEY] = mark
-    return True
-
-
-def _vis_ekstra_bokse(valgte):
-    if not _skal_tegne_nu():
+    if mark is None or st.session_state.get(_TEGNET_CTX) == mark:
         return
-    try:
+    st.session_state[_TEGNET_CTX] = mark
+    tilstand = st.radio(
+        "Hvad skal robotten soege efter?",
+        options=["Almindelig odds-kupon", "For hoejt sat odds"],
+        horizontal=True,
+        key="ap_soegetilstand",
+    )
+    if tilstand == "For hoejt sat odds":
         from udvidelser.marked_motor import vis_live_afvigelse_scanner
-        vis_live_afvigelse_scanner(key_prefix="live_afv")
-    except Exception as exc:
-        st.caption(f"Afvigelses-scanner fejl: {exc}")
-    try:
-        import udvidelser.halvleg_h2h_visning as hh
-        with st.expander("Halvlegstendenser (1H/2H & H2H)", expanded=False):
-            if st.button("Vis halvleg & H2H", key="fane1_hh_btn"):
-                fn = getattr(hh, "vis_halvleg_h2h", None) or getattr(hh, "vis_halvlegstendenser", None)
-                if callable(fn):
-                    fn(valgte or [])
-    except Exception as exc:
-        st.caption(f"Halvleg-visning fejl: {exc}")
+        vis_live_afvigelse_scanner(
+            min_afvigelse_pct=_AUTO_AFVIGELSE_PCT,
+            key_prefix="live_afv",
+        )
 
 
 def vurder_top3(valgte):
-    _vis_ekstra_bokse(valgte)
+    _vis_tilstand()
     if not valgte:
         return [("Marked 1", 1.0), ("Marked 2", 1.0), ("Marked 3", 1.0)], 0.0, 0.0, 1, 5
     o_prim = round(math.prod(float(k.get("b365") or k.get("odds") or 1.0) for k in valgte), 2)
