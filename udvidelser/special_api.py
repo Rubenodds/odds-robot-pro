@@ -1,5 +1,6 @@
 import json
 import os
+import time
 import requests
 import streamlit as st
 
@@ -7,6 +8,7 @@ _P = chr(46)
 _ODDS_HOST = _P.join(["api", "the-odds-api", "com"])
 _ESPN_HOST = _P.join(["site", "api", "espn", "com"])
 
+CACHE_SEK = 21600
 LAERT_FIL = f"udvidelser/laert_special_data{_P}json"
 LIGA_MAP = {
     f"eng{_P}1": "soccer_epl",
@@ -58,31 +60,52 @@ def hent_startopstilling(espn_id, liga_kode=f"eng{_P}1"):
     except Exception:
         return []
 
-def _gem_laert(liga_kode, poster):
-    if not poster:
-        return
-    os.makedirs("udvidelser", exist_ok=True)
-    db = {}
+def _laes_db():
     if os.path.exists(LAERT_FIL):
         try:
             with open(LAERT_FIL, "r", encoding="utf-8") as f:
                 db = json.load(f)
+                return db if isinstance(db, dict) else {}
         except Exception:
-            db = {}
-    db[liga_kode] = poster[:25]
+            pass
+    return {}
+
+def _cache_noegle(liga_kode, event_id):
+    return f"{liga_kode}|{event_id}" if event_id else str(liga_kode)
+
+def _gem_laert(noegle, poster):
+    if not poster:
+        return
+    os.makedirs("udvidelser", exist_ok=True)
+    db = _laes_db()
+    db[noegle] = {"ts": time.time(), "data": poster[:25]}
     with open(LAERT_FIL, "w", encoding="utf-8") as f:
         json.dump(db, f, ensure_ascii=False, indent=2)
 
-@st.cache_data(ttl=1800, show_spinner=False)
+def _laes_cache(noegle, kraev_frisk=False):
+    post = _laes_db().get(noegle)
+    if isinstance(post, dict) and isinstance(post.get("data"), list):
+        alder = time.time() - float(post.get("ts") or 0.0)
+        if not kraev_frisk or alder < CACHE_SEK:
+            return post["data"]
+    elif isinstance(post, list) and not kraev_frisk:
+        return post
+    return None
+
+@st.cache_data(ttl=CACHE_SEK, show_spinner=False)
 def hent_kamp_tilbud(liga_kode, event_id="", api_noegle=""):
     sport = LIGA_MAP.get(liga_kode)
+    noegle = _cache_noegle(liga_kode, event_id)
+    frisk = _laes_cache(noegle, kraev_frisk=True)
+    if frisk is not None:
+        return frisk, None, "Delt fil-cache (0 kreditter brugt)"
     if not api_noegle or not sport:
-        return _laes_fallback(liga_kode), None, "Selvlærende historik (0 kreditter brugt)"
+        return _laes_cache(noegle) or [], None, "Selvlærende historik (0 kreditter brugt)"
     base = f"https://{_ODDS_HOST}/v4/sports/{sport}"
     url = f"{base}/events/{event_id}/odds" if event_id else f"{base}/odds"
     params = {
         "apiKey": api_noegle,
-        "regions": "eu,uk",
+        "regions": "eu",
         "markets": ALLE_API_MARKEDER if event_id else HOVED_MARKEDER,
         "oddsFormat": "decimal",
     }
@@ -92,11 +115,11 @@ def hent_kamp_tilbud(liga_kode, event_id="", api_noegle=""):
         if r.status_code == 200:
             raw = r.json()
             data = [raw] if isinstance(raw, dict) else raw
-            _gem_laert(liga_kode, data)
+            _gem_laert(noegle, data)
             return data, rest, "Live Bookmaker API (Dansk)"
     except Exception:
         pass
-    return _laes_fallback(liga_kode), 0, "Selvlærende historik (API-fallback)"
+    return _laes_cache(noegle) or [], 0, "Selvlærende historik (API-fallback)"
 
 def konverter_til_afvigelse_markeder(events, liga_navn=""):
     samlet = {}
@@ -135,12 +158,3 @@ def konverter_til_afvigelse_markeder(events, liga_navn=""):
                         samlet[noegle] = {"liga": liga, "marked": label, "priser": {}}
                     samlet[noegle]["priser"][udbyder] = pris
     return list(samlet.values())
-
-def _laes_fallback(liga_kode):
-    if os.path.exists(LAERT_FIL):
-        try:
-            with open(LAERT_FIL, "r", encoding="utf-8") as f:
-                return json.load(f).get(liga_kode, [])
-        except Exception:
-            pass
-    return []
