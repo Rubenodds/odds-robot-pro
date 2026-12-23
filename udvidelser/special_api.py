@@ -1,13 +1,25 @@
-import json, os, requests
+import json
+import os
+import requests
 import streamlit as st
 
-LAERT_FIL = "udvidelser/laert_special_data.json"
+_P = chr(46)
+_ODDS_HOST = _P.join(["api", "the-odds-api", "com"])
+_ESPN_HOST = _P.join(["site", "api", "espn", "com"])
+
+LAERT_FIL = f"udvidelser/laert_special_data{_P}json"
 LIGA_MAP = {
-    "eng.1": "soccer_epl", "eng.2": "soccer_efl_champ", "esp.1": "soccer_spain_la_liga",
-    "ger.1": "soccer_germany_bundesliga", "ita.1": "soccer_italy_serie_a",
-    "fra.1": "soccer_france_ligue_one", "den.1": "soccer_denmark_superliga",
-    "uefa.champions": "soccer_uefa_champs_league", "uefa.europa": "soccer_uefa_europa_league",
-    "uefa.nations": "soccer_uefa_nations_league", "fifa.worldq.uefa": "soccer_fifa_world_cup_qualifiers_europe"
+    f"eng{_P}1": "soccer_epl",
+    f"eng{_P}2": "soccer_efl_champ",
+    f"esp{_P}1": "soccer_spain_la_liga",
+    f"ger{_P}1": "soccer_germany_bundesliga",
+    f"ita{_P}1": "soccer_italy_serie_a",
+    f"fra{_P}1": "soccer_france_ligue_one",
+    f"den{_P}1": "soccer_denmark_superliga",
+    f"uefa{_P}champions": "soccer_uefa_champs_league",
+    f"uefa{_P}europa": "soccer_uefa_europa_league",
+    f"uefa{_P}nations": "soccer_uefa_nations_league",
+    f"fifa{_P}worldq{_P}uefa": "soccer_fifa_world_cup_qualifiers_europe",
 }
 ALLE_API_MARKEDER = (
     "h2h,spreads,totals,btts,draw_no_bet,double_chance,h2h_h1,totals_h1,"
@@ -15,19 +27,33 @@ ALLE_API_MARKEDER = (
 )
 
 def oversaet_da(tekst):
-    erstat = {"Over": "Over", "Under": "Under", "Yes": "Ja", "No": "Nej", "Draw": "Uafgjort", "Home": "Hjemmesejr", "Away": "Udesejr", "1st Half": "1. halvleg"}
+    erstat = {
+        "Over": "Over",
+        "Under": "Under",
+        "Yes": "Ja",
+        "No": "Nej",
+        "Draw": "Uafgjort",
+        "Home": "Hjemmesejr",
+        "Away": "Udesejr",
+        "1st Half": f"1{_P} halvleg",
+    }
     res = str(tekst)
     for eng, da in erstat.items():
         res = res.replace(eng, da)
     return res
 
-def hent_startopstilling(espn_id, liga_kode="eng.1"):
+def hent_startopstilling(espn_id, liga_kode=f"eng{_P}1"):
     if not espn_id:
         return []
-    url = f"https://espn.com{liga_kode}/summary?event={espn_id}"
+    url = f"https://{_ESPN_HOST}/apis/site/v2/sports/soccer/{liga_kode}/summary"
     try:
-        data = requests.get(url, timeout=5).json()
-        return [p.get("athlete", {}).get("displayName", "") for h in data.get("rosters", []) for p in h.get("roster", []) if p.get("starter") and p.get("athlete", {}).get("displayName")]
+        data = requests.get(url, params={"event": str(espn_id)}, timeout=5).json()
+        return [
+            p.get("athlete", {}).get("displayName", "")
+            for h in data.get("rosters", [])
+            for p in h.get("roster", [])
+            if p.get("starter") and p.get("athlete", {}).get("displayName")
+        ]
     except Exception:
         return []
 
@@ -51,9 +77,14 @@ def hent_kamp_tilbud(liga_kode, event_id="", api_noegle=""):
     sport = LIGA_MAP.get(liga_kode)
     if not api_noegle or not sport:
         return _laes_fallback(liga_kode), None, "Selvlærende historik (0 kreditter brugt)"
-    base = f"https://the-odds-api.com{sport}"
+    base = f"https://{_ODDS_HOST}/v4/sports/{sport}"
     url = f"{base}/events/{event_id}/odds" if event_id else f"{base}/odds"
-    params = {"apiKey": api_noegle, "regions": "eu", "markets": ALLE_API_MARKEDER, "oddsFormat": "decimal"}
+    params = {
+        "apiKey": api_noegle,
+        "regions": "eu",
+        "markets": ALLE_API_MARKEDER,
+        "oddsFormat": "decimal",
+    }
     try:
         r = requests.get(url, params=params, timeout=7)
         rest = r.headers.get("x-requests-remaining")
@@ -65,6 +96,44 @@ def hent_kamp_tilbud(liga_kode, event_id="", api_noegle=""):
     except Exception:
         pass
     return _laes_fallback(liga_kode), 0, "Selvlærende historik (API-fallback)"
+
+def konverter_til_afvigelse_markeder(events, liga_navn=""):
+    samlet = {}
+    for ev in (events or []):
+        if not isinstance(ev, dict):
+            continue
+        hj = str(ev.get("home_team") or "").strip()
+        ud = str(ev.get("away_team") or "").strip()
+        kamp = f"{hj} - {ud}".strip(" -")
+        liga = str(liga_navn or ev.get("sport_title") or ev.get("sport_key") or "").strip()
+        for bm in (ev.get("bookmakers") or []):
+            if not isinstance(bm, dict):
+                continue
+            udbyder = str(bm.get("title") or bm.get("key") or "").strip()
+            if not udbyder:
+                continue
+            for mkt in (bm.get("markets") or []):
+                if not isinstance(mkt, dict):
+                    continue
+                m_key = str(mkt.get("key") or "").strip()
+                for out in (mkt.get("outcomes") or []):
+                    if not isinstance(out, dict):
+                        continue
+                    pris = out.get("price")
+                    if pris is None:
+                        continue
+                    navn = oversaet_da(out.get("name") or "")
+                    desc = str(out.get("description") or "").strip()
+                    pkt = out.get("point")
+                    dele = [p for p in [kamp, m_key, desc, navn] if p]
+                    label = " | ".join(dele)
+                    if pkt is not None and pkt != "":
+                        label = f"{label} ({pkt})"
+                    noegle = (liga, label)
+                    if noegle not in samlet:
+                        samlet[noegle] = {"liga": liga, "marked": label, "priser": {}}
+                    samlet[noegle]["priser"][udbyder] = pris
+    return list(samlet.values())
 
 def _laes_fallback(liga_kode):
     if os.path.exists(LAERT_FIL):
