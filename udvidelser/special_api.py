@@ -21,6 +21,7 @@ LIGA_MAP = {
     f"uefa{_P}nations": "soccer_uefa_nations_league",
     f"fifa{_P}worldq{_P}uefa": "soccer_fifa_world_cup_qualifiers_europe",
 }
+HOVED_MARKEDER = "h2h,spreads,totals"
 ALLE_API_MARKEDER = (
     "h2h,spreads,totals,btts,draw_no_bet,double_chance,h2h_h1,totals_h1,"
     "player_goal_scorer_anytime,player_shots_on_target,player_shots,player_assists"
@@ -81,8 +82,8 @@ def hent_kamp_tilbud(liga_kode, event_id="", api_noegle=""):
     url = f"{base}/events/{event_id}/odds" if event_id else f"{base}/odds"
     params = {
         "apiKey": api_noegle,
-        "regions": "eu",
-        "markets": ALLE_API_MARKEDER,
+        "regions": "eu,uk",
+        "markets": ALLE_API_MARKEDER if event_id else HOVED_MARKEDER,
         "oddsFormat": "decimal",
     }
     try:
