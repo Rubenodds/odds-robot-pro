@@ -1,6 +1,11 @@
 import streamlit as st
 import streamlit.components.v1 as components
 
+try:
+    from udvidelser.marked_motor import vis_live_afvigelse_scanner
+except Exception:
+    vis_live_afvigelse_scanner = None
+
 FANE_TITEL = "📱 5. Mobil App & Deling"
 _P = chr(46)
 
@@ -95,13 +100,17 @@ def vis_modul():
         "3. Vælg **Føj til startskærm** / **Installer app**."
     )
 
+    if vis_live_afvigelse_scanner is not None:
+        st.markdown("---")
+        vis_live_afvigelse_scanner(key_prefix="mobil_afv")
+
     st.markdown("---")
     c1, c2 = st.columns(2)
     with c1:
         if st.button("⚡ Ryd RAM-cache nu", use_container_width=True, key="btn_clear_ram"):
             st.cache_data.clear()
             for k in list(st.session_state.keys()):
-                if k not in ("kupon_ram_cache", "kupon_sha"):
+                if not k.startswith(("kupon_ram_cache", "kupon_sha")) and k != "aktiv_bruger_id":
                     st.session_state.pop(k, None)
             st.success("✅ RAM-cache er nulstillet!")
             st.rerun()
