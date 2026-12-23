@@ -85,16 +85,22 @@ def tjek_kupon_spil_mod_marked(kamp, scannet_valg, api_noegle=""):
 def vis_live_afvigelse_scanner(api_noegle="", min_afvigelse_pct=15.0, key_prefix="live_afv"):
     key = _hent_api_noegle(api_noegle)
     state_key = f"{key_prefix}_fund"
+    meta_key = f"{key_prefix}_meta"
     if st.button("Scan alle ligaer for for højt sat odds", type="primary", key=f"{key_prefix}_hent"):
         alle_markeder = []
+        antal_events = 0
         for liga_kode in LIGA_MAP:
             events, _, _ = hent_kamp_tilbud(liga_kode, api_noegle=key)
+            antal_events += len(events) if isinstance(events, list) else 0
             alle_markeder.extend(konverter_til_afvigelse_markeder(events, liga_navn=liga_kode))
+        st.session_state[meta_key] = (antal_events, len(alle_markeder))
         st.session_state[state_key] = scan_odds_afvigelser(
             alle_markeder, min_afvigelse_pct=min_afvigelse_pct
         )
     if state_key not in st.session_state:
         return
+    ev_n, mk_n = st.session_state.get(meta_key, (0, 0))
+    st.caption(f"Tjekket: {ev_n} kampe | {mk_n} markeder hentet fra API.")
     fund = st.session_state[state_key]
     if not fund:
         st.caption("Ingen side fundet med mindst +15% over de andre sider (sammenlignet mod mindst 2 andre sider, n=0).")
