@@ -1,4 +1,5 @@
 import math
+import streamlit as st
 
 LIGA_NAVN_MAP = {
     "nations": "uefa.nations", "champions": "uefa.champions", "europa": "uefa.europa",
@@ -6,6 +7,7 @@ LIGA_NAVN_MAP = {
     "bundesliga": "ger.1", "serie a": "ita.1", "ligue 1": "fra.1",
     "world": "fifa.worldq.uefa",
 }
+_CACHE_KEY = "ap_afv_markeder"
 
 def _gaet_liga_kode(k):
     if k.get("liga_kode"):
@@ -17,6 +19,28 @@ def har_skud_marked(k):
     lg = str(k.get("liga", "")).lower()
     return not any(x in lg for x in ("2. division", "obos", "j2"))
 
+def _gem_markeder_til_afvigelse(ny, muligheder):
+    poster = list(st.session_state.get(_CACHE_KEY) or ())
+    liga = str(ny.get("liga") or "").strip()
+    kamp_odds = ny.get("b365") or ny.get("odds")
+    for m in (muligheder or ()):
+        if not isinstance(m, dict):
+            continue
+        priser = m.get("priser") or m.get("bookmakers")
+        if not isinstance(priser, dict) or len(priser) < 3:
+            continue
+        navn = f"{m.get('marked', '')}: {m.get('valg', '')}".strip(": ")
+        poster.append({
+            "liga": liga,
+            "marked": navn,
+            "priser": priser,
+            "kamp_odds": kamp_odds,
+            "fair_odds": m.get("fair_odds"),
+            "udfald_odds": m.get("udfald_odds"),
+            "udfald": m.get("valg"),
+        })
+    st.session_state[_CACHE_KEY] = poster[-200:]
+
 def _hent_live_valg(ny, runde=0, maks_ben=2.15):
     try:
         from udvidelser.marked_motor import hent_reelle_muligheder
@@ -27,6 +51,7 @@ def _hent_live_valg(ny, runde=0, maks_ben=2.15):
             "ude": ny.get("ud", ""),
             "odds_api_id": ny.get("odds_api_id", ""),
         })
+        _gem_markeder_til_afvigelse(ny, muligheder)
         gyldige = [m for m in muligheder if 1.25 <= float(m.get("b365", 0)) <= maks_ben]
         if gyldige:
             valgt = gyldige[(runde * 3 + len(ny.get("hj", ""))) % len(gyldige)]
@@ -53,6 +78,7 @@ def rens_kamp_valg(k, runde=0, maks_ben=2.15):
     return ny
 
 def udvaelg_kandidater(kandidater, max_kampe, maal, runde=0):
+    st.session_state[_CACHE_KEY] = list()
     rang = sorted(kandidater, key=lambda k: k.get("timer", 12))
     n = min(len(rang), int(max_kampe))
     valgte = rang if len(rang) <= n else (rang[(runde * max(1, n // 2)) % len(rang):] + rang[:(runde * max(1, n // 2)) % len(rang)])[:n]
@@ -61,6 +87,26 @@ def udvaelg_kandidater(kandidater, max_kampe, maal, runde=0):
         return berig_valgte_kampe(valgte)
     except Exception:
         return valgte
+
+def _vis_ekstra_bokse(valgte):
+    try:
+        from odds_motor.afvigelse import vis_afvigelse_boks
+        vis_afvigelse_boks(
+            st.session_state.get(_CACHE_KEY) or list(),
+            titel="Find odds over normalen",
+            key_prefix="fane1_afv",
+        )
+    except Exception:
+        pass
+    try:
+        import udvidelser.halvleg_h2h_visning as hh
+        with st.expander("Halvlegstendenser (1H/2H & H2H)", expanded=False):
+            if st.button("Vis halvleg & H2H", key="fane1_hh_btn"):
+                fn = getattr(hh, "vis_halvleg_h2h", None) or getattr(hh, "vis_halvlegstendenser", None)
+                if callable(fn):
+                    fn(valgte)
+    except Exception:
+        pass
 
 def vurder_top3(valgte):
     if not valgte:
@@ -72,4 +118,5 @@ def vurder_top3(valgte):
     ev = (sp / 100.0) * o_prim
     stj = 5 if ev >= 1.25 else (4 if ev >= 1.12 else (3 if ev >= 1.02 else 2))
     flm = 1 if o_prim < 4 else (2 if o_prim < 12 else (3 if o_prim < 30 else 4))
+    _vis_ekstra_bokse(valgte)
     return alle, sp, vp, stj, flm
