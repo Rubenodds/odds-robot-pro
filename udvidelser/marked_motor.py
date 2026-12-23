@@ -6,10 +6,9 @@ from udvidelser.special_api import (
     konverter_til_afvigelse_markeder,
 )
 from udvidelser.special_markeder import udtraek_alle_tilbud
-from odds_motor.odds_afvigelse import vis_afvigelse_boks
+from odds_motor.afvigelse import vis_afvigelse_boks
 
 _P = chr(46)
-
 
 def _hent_api_noegle(api_noegle=""):
     if api_noegle:
@@ -18,7 +17,6 @@ def _hent_api_noegle(api_noegle=""):
         return str(st.secrets.get("ODDS_API_KEY", "")).strip()
     except Exception:
         return ""
-
 
 def hent_reelle_muligheder(kamp, api_noegle=""):
     liga = kamp.get("liga_kode", f"eng{_P}1")
@@ -65,7 +63,6 @@ def hent_reelle_muligheder(kamp, api_noegle=""):
             )
     return resultat, kilde, rest
 
-
 def tjek_kupon_spil_mod_marked(kamp, scannet_valg, api_noegle=""):
     muligheder, _, _ = hent_reelle_muligheder(kamp, api_noegle)
     if not muligheder:
@@ -85,16 +82,18 @@ def tjek_kupon_spil_mod_marked(kamp, scannet_valg, api_noegle=""):
         muligheder[:3],
     )
 
-
 def vis_live_afvigelse_scanner(api_noegle="", min_afvigelse_pct=15.0, key_prefix="live_afv"):
     key = _hent_api_noegle(api_noegle)
-    alle_markeder = []
-    for liga_kode in LIGA_MAP:
-        events, _, _ = hent_kamp_tilbud(liga_kode, api_noegle=key)
-        alle_markeder.extend(konverter_til_afvigelse_markeder(events, liga_navn=liga_kode))
+    state_key = f"{key_prefix}_alle"
+    if st.button("Hent alle ligaer (uden 12T-graense)", key=f"{key_prefix}_hent"):
+        alle_markeder = []
+        for liga_kode in LIGA_MAP:
+            events, _, _ = hent_kamp_tilbud(liga_kode, api_noegle=key)
+            alle_markeder.extend(konverter_til_afvigelse_markeder(events, liga_navn=liga_kode))
+        st.session_state[state_key] = alle_markeder
     vis_afvigelse_boks(
-        alle_markeder,
-        titel="Find odds over normalen",
+        st.session_state.get(state_key) or [],
+        titel="Find odds over normalen (alle ligaer)",
         min_afvigelse_pct=min_afvigelse_pct,
         key_prefix=key_prefix,
     )
