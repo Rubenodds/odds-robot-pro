@@ -97,7 +97,7 @@ def vis_live_afvigelse_scanner(api_noegle="", min_afvigelse_pct=15.0, key_prefix
         return
     fund = st.session_state[state_key]
     if not fund:
-        st.caption("Ingen rigtige odds mindst 15% over medianen (min. 3 udbydere, n=0).")
+        st.caption("Ingen side fundet med mindst +15% over de andre sider (sammenlignet mod mindst 2 andre sider, n=0).")
         return
     st.caption(f"Fundne for højt satte odds: n={len(fund)}")
     for f in fund:
