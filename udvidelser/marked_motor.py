@@ -1,43 +1,100 @@
 import streamlit as st
-from udvidelser.special_api import hent_kamp_tilbud, hent_startopstilling
+from udvidelser.special_api import (
+    LIGA_MAP,
+    hent_kamp_tilbud,
+    hent_startopstilling,
+    konverter_til_afvigelse_markeder,
+)
 from udvidelser.special_markeder import udtraek_alle_tilbud
+from odds_motor.odds_afvigelse import vis_afvigelse_boks
+
+_P = chr(46)
+
+
+def _hent_api_noegle(api_noegle=""):
+    if api_noegle:
+        return str(api_noegle).strip()
+    try:
+        return str(st.secrets.get("ODDS_API_KEY", "")).strip()
+    except Exception:
+        return ""
+
 
 def hent_reelle_muligheder(kamp, api_noegle=""):
-    liga = kamp.get("liga_kode", "eng.1")
-    hjemme, ude = kamp.get("hjemme", ""), kamp.get("ude", "")
-    key = api_noegle or st.secrets.get("ODDS_API_KEY", "")
+    liga = kamp.get("liga_kode", f"eng{_P}1")
+    hjemme = str(kamp.get("hjemme") or "").strip()
+    ude = str(kamp.get("ude") or "").strip()
+    key = _hent_api_noegle(api_noegle)
     data, rest, kilde = hent_kamp_tilbud(liga, kamp.get("odds_api_id", ""), key)
     startere = hent_startopstilling(kamp.get("id"), liga)
-    if not data:
+    if not data or not isinstance(data, list):
         return [], kilde, rest
-    match_json = data
+    match_json = data[0]
     for k_item in data:
-        h_api = k_item.get("home_team", "").lower()
-        u_api = k_item.get("away_team", "").lower()
-        if hjemme.lower() in h_api or ude.lower() in u_api:
+        if not isinstance(k_item, dict):
+            continue
+        h_api = str(k_item.get("home_team") or "").lower()
+        u_api = str(k_item.get("away_team") or "").lower()
+        if (hjemme and hjemme.lower() in h_api) or (ude and ude.lower() in u_api):
             match_json = k_item
             break
-    tilbud = udtraek_alle_tilbud(match_json, startere)
+    tilbud = udtraek_alle_tilbud(match_json, startere) or {}
     resultat = []
     for marked, valg_dict in tilbud.items():
+        if not isinstance(valg_dict, dict):
+            continue
         for valg, priser in valg_dict.items():
-            sorteret = sorted(priser.items(), key=lambda x: x, reverse=True)
-            b365 = priser.get("Bet365", sorteret)
-            konk = [p for p in sorteret if p != "Bet365"][:2]
-            resultat.append({
-                "marked": marked, "valg": valg, "b365": b365,
-                "konk1": konk if len(konk) > 0 else ("Unibet", b365),
-                "konk2": konk if len(konk) > 1 else ("Danske Spil", b365),
-                "start11": bool(startere), "kilde": kilde
-            })
+            if not isinstance(priser, dict) or not priser:
+                continue
+            sorteret = sorted(priser.items(), key=lambda x: x[1], reverse=True)
+            top_udbyder, top_odds = sorteret[0]
+            konk1 = sorteret[1] if len(sorteret) > 1 else None
+            konk2 = sorteret[2] if len(sorteret) > 2 else None
+            resultat.append(
+                {
+                    "marked": marked,
+                    "valg": valg,
+                    "b365": top_odds,
+                    "top_udbyder": top_udbyder,
+                    "konk1": konk1,
+                    "konk2": konk2,
+                    "priser": dict(priser),
+                    "start11": bool(startere),
+                    "kilde": kilde,
+                }
+            )
     return resultat, kilde, rest
 
+
 def tjek_kupon_spil_mod_marked(kamp, scannet_valg, api_noegle=""):
-    muligheder, kilde, _ = hent_reelle_muligheder(kamp, api_noegle)
+    muligheder, _, _ = hent_reelle_muligheder(kamp, api_noegle)
     if not muligheder:
         return True, "Ingen live-odds fundet – vurderet via lokal statistik.", []
-    fundet = [m for m in muligheder if scannet_valg.lower() in m["valg"].lower()]
+    soeg = str(scannet_valg or "").strip().lower()
+    fundet = [m for m in muligheder if soeg and soeg in str(m["valg"]).lower()]
     if fundet:
-        top = fundet
-        return True, f"✅ Verificeret hos bookmaker ({top['marked']}: {top['valg']} @ {top['b365']}).", muligheder[:3]
-    return False, "⚠️ Spillet matcher ikke standardudbuddet på kampen – se reelle alternativer.", muligheder[:3]
+        top = fundet[0]
+        return (
+            True,
+            f"✅ Verificeret hos udbyder ({top['marked']}: {top['valg']} @ {top['b365']}).",
+            muligheder[:3],
+        )
+    return (
+        False,
+        "⚠️ Spillet matcher ikke standardudbuddet på kampen – se reelle alternativer.",
+        muligheder[:3],
+    )
+
+
+def vis_live_afvigelse_scanner(api_noegle="", min_afvigelse_pct=15.0, key_prefix="live_afv"):
+    key = _hent_api_noegle(api_noegle)
+    alle_markeder = []
+    for liga_kode in LIGA_MAP:
+        events, _, _ = hent_kamp_tilbud(liga_kode, api_noegle=key)
+        alle_markeder.extend(konverter_til_afvigelse_markeder(events, liga_navn=liga_kode))
+    vis_afvigelse_boks(
+        alle_markeder,
+        titel="Find odds over normalen",
+        min_afvigelse_pct=min_afvigelse_pct,
+        key_prefix=key_prefix,
+    )
