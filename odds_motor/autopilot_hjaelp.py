@@ -8,6 +8,7 @@ LIGA_NAVN_MAP = {
     "world": "fifa.worldq.uefa",
 }
 _CACHE_KEY = "ap_afv_markeder"
+_BREDE_KEY = "ap_brede_kampe"
 
 def _gaet_liga_kode(k):
     if k.get("liga_kode"):
@@ -31,24 +32,18 @@ def _gem_markeder_til_afvigelse(ny, muligheder):
             continue
         navn = f"{m.get('marked', '')}: {m.get('valg', '')}".strip(": ")
         poster.append({
-            "liga": liga,
-            "marked": navn,
-            "priser": priser,
-            "kamp_odds": kamp_odds,
-            "fair_odds": m.get("fair_odds"),
-            "udfald_odds": m.get("udfald_odds"),
-            "udfald": m.get("valg"),
+            "liga": liga, "marked": navn, "priser": priser,
+            "kamp_odds": kamp_odds, "fair_odds": m.get("fair_odds"),
+            "udfald_odds": m.get("udfald_odds"), "udfald": m.get("valg"),
         })
-    st.session_state[_CACHE_KEY] = poster[-200:]
+    st.session_state[_CACHE_KEY] = poster[-300:]
 
 def _hent_live_valg(ny, runde=0, maks_ben=2.15):
     try:
         from udvidelser.marked_motor import hent_reelle_muligheder
         muligheder, kilde, _ = hent_reelle_muligheder({
-            "id": ny.get("id", ""),
-            "liga_kode": _gaet_liga_kode(ny),
-            "hjemme": ny.get("hj", ""),
-            "ude": ny.get("ud", ""),
+            "id": ny.get("id", ""), "liga_kode": _gaet_liga_kode(ny),
+            "hjemme": ny.get("hj", ""), "ude": ny.get("ud", ""),
             "odds_api_id": ny.get("odds_api_id", ""),
         })
         _gem_markeder_til_afvigelse(ny, muligheder)
@@ -80,6 +75,7 @@ def rens_kamp_valg(k, runde=0, maks_ben=2.15):
 def udvaelg_kandidater(kandidater, max_kampe, maal, runde=0):
     st.session_state[_CACHE_KEY] = list()
     rang = sorted(kandidater, key=lambda k: k.get("timer", 12))
+    st.session_state[_BREDE_KEY] = [k for k in rang if float(k.get("timer", 0)) <= 168.0][:12]
     n = min(len(rang), int(max_kampe))
     valgte = rang if len(rang) <= n else (rang[(runde * max(1, n // 2)) % len(rang):] + rang[:(runde * max(1, n // 2)) % len(rang)])[:n]
     try:
@@ -88,12 +84,27 @@ def udvaelg_kandidater(kandidater, max_kampe, maal, runde=0):
     except Exception:
         return valgte
 
+def _indlaes_brede_markeder():
+    try:
+        from udvidelser.marked_motor import hent_reelle_muligheder
+        for k in (st.session_state.get(_BREDE_KEY) or ()):
+            muligheder, _, _ = hent_reelle_muligheder({
+                "id": k.get("id", ""), "liga_kode": _gaet_liga_kode(k),
+                "hjemme": k.get("hj", ""), "ude": k.get("ud", ""),
+                "odds_api_id": k.get("odds_api_id", ""),
+            })
+            _gem_markeder_til_afvigelse(k, muligheder)
+    except Exception:
+        pass
+
 def _vis_ekstra_bokse(valgte):
+    if st.button("Hent brede markeder (op til 7 dage)", key="fane1_bred_btn"):
+        _indlaes_brede_markeder()
     try:
         from odds_motor.afvigelse import vis_afvigelse_boks
         vis_afvigelse_boks(
             st.session_state.get(_CACHE_KEY) or list(),
-            titel="Find odds over normalen",
+            titel="Find odds over normalen (op til 7 dage)",
             key_prefix="fane1_afv",
         )
     except Exception:
@@ -104,11 +115,12 @@ def _vis_ekstra_bokse(valgte):
             if st.button("Vis halvleg & H2H", key="fane1_hh_btn"):
                 fn = getattr(hh, "vis_halvleg_h2h", None) or getattr(hh, "vis_halvlegstendenser", None)
                 if callable(fn):
-                    fn(valgte)
+                    fn(valgte or st.session_state.get(_BREDE_KEY) or list())
     except Exception:
         pass
 
 def vurder_top3(valgte):
+    _vis_ekstra_bokse(valgte)
     if not valgte:
         return [("Marked 1", 1.0), ("Marked 2", 1.0), ("Marked 3", 1.0)], 0.0, 0.0, 1, 5
     o_prim = round(math.prod(float(k.get("b365") or k.get("odds") or 1.0) for k in valgte), 2)
@@ -118,5 +130,4 @@ def vurder_top3(valgte):
     ev = (sp / 100.0) * o_prim
     stj = 5 if ev >= 1.25 else (4 if ev >= 1.12 else (3 if ev >= 1.02 else 2))
     flm = 1 if o_prim < 4 else (2 if o_prim < 12 else (3 if o_prim < 30 else 4))
-    _vis_ekstra_bokse(valgte)
     return alle, sp, vp, stj, flm
