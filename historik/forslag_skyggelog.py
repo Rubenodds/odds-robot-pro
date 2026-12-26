@@ -39,7 +39,12 @@ def _laes_alle(logfil):
             tekst = linje.strip()
             if not tekst:
                 continue
-            poster.append(json.loads(tekst))
+            try:
+                obj = json.loads(tekst)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(obj, dict):
+                poster.append(obj)
     return poster
 
 
