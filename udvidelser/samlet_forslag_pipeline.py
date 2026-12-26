@@ -1,6 +1,12 @@
 from math import exp, factorial, sqrt
+import re
 
 from udvidelser.bookmaker_filter import byg_danske_forslag_liste
+
+try:
+    from udvidelser.hold_event_laas import valg_matcher_kamp
+except Exception:
+    valg_matcher_kamp = None
 
 _P = chr(46)
 
@@ -28,6 +34,44 @@ def _til_tal(vaerdi):
         return float(vaerdi)
     except (TypeError, ValueError):
         return None
+
+
+def _split_hold(post):
+    hjemme = str(
+        post.get("hjemme") or post.get("home_team") or post.get("hjemmehold") or ""
+    ).strip()
+    ude = str(
+        post.get("ude") or post.get("away_team") or post.get("udehold") or ""
+    ).strip()
+    if hjemme and ude:
+        return hjemme, ude
+    kamp = str(post.get("kamp") or post.get("event") or "").strip()
+    if kamp:
+        dele = re.split(
+            r"\s+(?:vs" + _P + r"?|v" + _P + r"?|-|–)\s+",
+            kamp,
+            maxsplit=1,
+            flags=re.IGNORECASE,
+        )
+        if len(dele) == 2:
+            return dele[0].strip(), dele[1].strip()
+    return hjemme, ude
+
+
+def _post_matcher_kamp(post):
+    if valg_matcher_kamp is None or not isinstance(post, dict):
+        return True
+    hjemme, ude = _split_hold(post)
+    if not (hjemme and ude):
+        return True
+    kamp_eid = post.get("kamp_event_id") or post.get("event_id") or post.get("kamp_id")
+    return valg_matcher_kamp(
+        post,
+        hjemme,
+        ude,
+        kamp_event_id=kamp_eid,
+        krev_event_id=bool(kamp_eid),
+    )
 
 
 def klassificer_marked(marked_navn):
@@ -232,6 +276,8 @@ def koer_forslag_pipeline(
 
     kandidater = []
     for post in danske:
+        if not _post_matcher_kamp(post):
+            continue
         marked = post.get("market") or post.get("marked")
         kat = klassificer_marked(marked)
         kopi = dict(post)
