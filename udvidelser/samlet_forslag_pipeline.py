@@ -1,6 +1,6 @@
 from math import exp, factorial, sqrt
 
-from udvidelser.dk_bookmaker_filter import byg_danske_forslag_liste
+from udvidelser.bookmaker_filter import byg_danske_forslag_liste
 
 _P = chr(46)
 
