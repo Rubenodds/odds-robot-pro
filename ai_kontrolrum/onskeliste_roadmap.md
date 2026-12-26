@@ -1,9 +1,9 @@
 # Odds Robot Pro - Onskeliste og Roadmap
 
-Opdateret: 26-12-2026 kl. 13:11 (dansk tid)
+Opdateret: 26-12-2026 kl. 13:17 (dansk tid)
 Repo: Rubenodds/odds-robot-pro
 Live: a4fvsw9j8o.streamlit.app
-Status: Fodbold-test koerer live (1880 udfald hentet, 4 forslag logget i historik/skyggelog_forslag.jsonl) inkl. bookmaker_filter.py, samlet_forslag_pipeline.py, halvleg_h2h_visning.py, kupon_kort.py, bruger_adskillelse.py, udvidelser/skyggelog_statistik.py, udvidelser/mobil_app.py (persistent er_web_admin uden DOM-skjulning), historik/forslag_skyggelog.py, historik/koer_daglig_skyggelog.py og .github/workflows/skyggelog_auto.yml
+Status: Fodbold-test koerer live (1880 udfald hentet, 4 forslag logget i historik/skyggelog_forslag.jsonl) inkl. bookmaker_filter.py, samlet_forslag_pipeline.py, halvleg_h2h_visning.py, kupon_kort.py, bruger_adskillelse.py, udvidelser/skyggelog_statistik.py, udvidelser/mobil_app.py (offentlig hitrate-statistik + admin-laaste vaerktoejer), historik/forslag_skyggelog.py, historik/koer_daglig_skyggelog.py og .github/workflows/skyggelog_auto.yml
 
 ## Laaste regler og arkitektur
 
@@ -23,7 +23,7 @@ Status: Fodbold-test koerer live (1880 udfald hentet, 4 forslag logget i histori
 - udvidelser/samlet_forslag_pipeline.py: Importerer udvidelser.bookmaker_filter, samler markedsspredning, reel spillerform (60% nyere form + 40% Poisson paa saesonsnit) og konkret forklaring paa, hvorfor oddset er sat for hoejt.
 - historik/forslag_skyggelog.py: Komplet skyggelog med separat spiller- og retningsmatch (over/under) paa player_* og totals, sikker JSONL-laesning og auto-afgoerelse af bekraeftede kampe.
 - udvidelser/skyggelog_statistik.py: Viser "X af Y forslag gaaet hjem" (1 enhed pr. spil), netto-enheder og ROI for alle forslag, spillede og ikke spillet samt fordeling pr. markedskategori.
-- udvidelser/mobil_app.py: Husker er_web_admin i session_state og fjerner DOM-skjulningen, saa Fane 5 ikke forsvinder efter rerun.
+- udvidelser/mobil_app.py: Viser vis_skyggelog_statistik() aabent for alle paa Fane 5 (bag VIS_SKYGGELOG_STATISTIK = True), mens delings- og admin-knapper stadig kraever ?admin=1.
 - historik/koer_daglig_skyggelog.py + .github/workflows/skyggelog_auto.yml: Automatisk koersel kl. 07:15, 15:15 og 22:15 UTC via ODDS_API_KEY (odds + scores med daysFrom=3 paa 7 fodboldligaer) og commit af historik/skyggelog_forslag.jsonl tilbage til GitHub uden Supabase og uden inaktivitetspause.
 - Strategi laast: byg logik i Python fra tlf., hurtig PWA-forside paa PC senere.
 
@@ -38,5 +38,5 @@ Status: Fodbold-test koerer live (1880 udfald hentet, 4 forslag logget i histori
 
 ## Oprydning og kontrol
 
-- Fjernet MutationObserver-skjulning i udvidelser/mobil_app.py og gemt er_web_admin i st.session_state.
+- Aabnet vis_skyggelog_statistik() for alle brugere paa Fane 5, mens RAM-cache og delingsblok forbliver bag ?admin=1.
 - Verificer at alle URL'er bygges med _P = chr(46), og at ingen emojis staar uden for strenge.
