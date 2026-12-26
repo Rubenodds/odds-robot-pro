@@ -15,17 +15,17 @@ FANE_TITEL = "📱 5. Mobil App & Deling"
 VIS_SKYGGELOG_STATISTIK = True
 _P = chr(46)
 
-
 def _er_web_admin():
     try:
         val = str(st.query_params.get("admin", "")).strip().lower()
-        return val in ("1", "true", "ja")
+        if val in ("1", "true", "ja"):
+            st.session_state["er_web_admin"] = True
+            return True
     except Exception:
-        return False
+        pass
+    return bool(st.session_state.get("er_web_admin", False))
 
-
-def _indsaet_pwa_og_skjul_fane5():
-    er_admin = "true" if _er_web_admin() else "false"
+def _indsaet_pwa_meta():
     svg_host = f"www{_P}w3{_P}org"
     components.html(
         f"""
@@ -60,20 +60,6 @@ def _indsaet_pwa_og_skjul_fane5():
                 link.href = svgIcon;
                 head.appendChild(link);
             }}
-
-            if (!{er_admin}) {{
-                const skjul = () => {{
-                    doc.querySelectorAll('button, label, div[role="tab"]').forEach(el => {{
-                        const txt = (el.innerText || el.textContent || '').trim();
-                        if (txt.includes('5. Mobil App') && el.children.length <= 2) {{
-                            el.style.setProperty('display', 'none', 'important');
-                        }}
-                    }});
-                }};
-                skjul();
-                const obs = new MutationObserver(skjul);
-                obs.observe(doc.body, {{ childList: true, subtree: true }});
-            }}
         }})();
         </script>
         """,
@@ -81,10 +67,10 @@ def _indsaet_pwa_og_skjul_fane5():
         width=0,
     )
 
-
 def vis_modul():
-    _indsaet_pwa_og_skjul_fane5()
+    _indsaet_pwa_meta()
     if not _er_web_admin():
+        st.info("Denne fane kraever admin-link (?admin=1).")
         return
 
     st.subheader("📲 Del Odds Robot Pro som Mobil App")
@@ -120,7 +106,10 @@ def vis_modul():
         if st.button("⚡ Ryd RAM-cache nu", use_container_width=True, key="btn_clear_ram"):
             st.cache_data.clear()
             for k in list(st.session_state.keys()):
-                if not k.startswith(("kupon_ram_cache", "kupon_sha")) and k != "aktiv_bruger_id":
+                if not k.startswith(("kupon_ram_cache", "kupon_sha")) and k not in (
+                    "aktiv_bruger_id",
+                    "er_web_admin",
+                ):
                     st.session_state.pop(k, None)
             st.success("✅ RAM-cache er nulstillet!")
             st.rerun()
@@ -129,5 +118,4 @@ def vis_modul():
         reboot_url = f"https://share{_P}streamlit{_P}io/"
         st.link_button("🌐 Åbn Streamlit Cloud", reboot_url, use_container_width=True)
 
-
-_indsaet_pwa_og_skjul_fane5()
+_indsaet_pwa_meta()
