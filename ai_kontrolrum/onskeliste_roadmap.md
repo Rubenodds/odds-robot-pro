@@ -1,9 +1,9 @@
 # Odds Robot Pro - Onskeliste og Roadmap
 
-Opdateret: 26-12-2026 kl. 12:16 (dansk tid)
+Opdateret: 26-12-2026 kl. 13:11 (dansk tid)
 Repo: Rubenodds/odds-robot-pro
 Live: a4fvsw9j8o.streamlit.app
-Status: Fodbold-test aktivt spor inkl. bookmaker_filter.py, samlet_forslag_pipeline.py, halvleg_h2h_visning.py, kupon_kort.py, bruger_adskillelse.py, udvidelser/skyggelog_statistik.py, udvidelser/mobil_app.py (koblet med VIS_SKYGGELOG_STATISTIK), historik/forslag_skyggelog.py, historik/koer_daglig_skyggelog.py og .github/workflows/skyggelog_auto.yml
+Status: Fodbold-test koerer live (1880 udfald hentet, 4 forslag logget i historik/skyggelog_forslag.jsonl) inkl. bookmaker_filter.py, samlet_forslag_pipeline.py, halvleg_h2h_visning.py, kupon_kort.py, bruger_adskillelse.py, udvidelser/skyggelog_statistik.py, udvidelser/mobil_app.py (persistent er_web_admin uden DOM-skjulning), historik/forslag_skyggelog.py, historik/koer_daglig_skyggelog.py og .github/workflows/skyggelog_auto.yml
 
 ## Laaste regler og arkitektur
 
@@ -21,16 +21,16 @@ Status: Fodbold-test aktivt spor inkl. bookmaker_filter.py, samlet_forslag_pipel
 - udvidelser/bruger_adskillelse.py: Ligger i udvidelser/.
 - udvidelser/bookmaker_filter.py: Vaelger hoejeste reelle odds blandt dansk-licenserede spiludbydere som selve forslaget, mens alle indlaeste bookmakere indgaar i median, nr. 2 og n.
 - udvidelser/samlet_forslag_pipeline.py: Importerer udvidelser.bookmaker_filter, samler markedsspredning, reel spillerform (60% nyere form + 40% Poisson paa saesonsnit) og konkret forklaring paa, hvorfor oddset er sat for hoejt.
-- historik/forslag_skyggelog.py: Komplet skyggelog med separat spiller- og retningsmatch (over/under) paa player_* og totals, bevarer al historik i JSONL og auto-afgoer bekraeftede kampe.
+- historik/forslag_skyggelog.py: Komplet skyggelog med separat spiller- og retningsmatch (over/under) paa player_* og totals, sikker JSONL-laesning og auto-afgoerelse af bekraeftede kampe.
 - udvidelser/skyggelog_statistik.py: Viser "X af Y forslag gaaet hjem" (1 enhed pr. spil), netto-enheder og ROI for alle forslag, spillede og ikke spillet samt fordeling pr. markedskategori.
-- udvidelser/mobil_app.py: Viser skyggelog-statistikken i admin-fanen (?admin=1) bag VIS_SKYGGELOG_STATISTIK = True uden at aendre Fane 1-4 for andre brugere.
-- historik/koer_daglig_skyggelog.py + .github/workflows/skyggelog_auto.yml: Automatisk koersel kl. 07:15, 15:15 og 22:15 UTC der henter odds/resultater og committer historik/skyggelog_forslag.jsonl tilbage til GitHub uden Supabase og uden inaktivitetspause.
+- udvidelser/mobil_app.py: Husker er_web_admin i session_state og fjerner DOM-skjulningen, saa Fane 5 ikke forsvinder efter rerun.
+- historik/koer_daglig_skyggelog.py + .github/workflows/skyggelog_auto.yml: Automatisk koersel kl. 07:15, 15:15 og 22:15 UTC via ODDS_API_KEY (odds + scores med daysFrom=3 paa 7 fodboldligaer) og commit af historik/skyggelog_forslag.jsonl tilbage til GitHub uden Supabase og uden inaktivitetspause.
 - Strategi laast: byg logik i Python fra tlf., hurtig PWA-forside paa PC senere.
 
 ## Prioriteret roadmap
 
 1. Live-test paa fodbold via skyggelog og statistikvisning (NAESTE)
-   - Koer fodboldkampe igennem og evaluer hitrate/ROI paa alle forslag vs. spillede vs. ikke spillet.
+   - Evaluer de foerste loggede forslag og hitrate/ROI paa alle forslag vs. spillede vs. ikke spillet, efterhaanden som kampene afgoeres.
 2. Flere sportsgrene (afventer resultat af fodbold-test)
    - Udvidelse via periode-adapter i odds_motor/ og historik/ uden aendringer i laaste kernefiler.
 3. Hurtig PWA-forside paa PC (senere spor)
@@ -38,5 +38,5 @@ Status: Fodbold-test aktivt spor inkl. bookmaker_filter.py, samlet_forslag_pipel
 
 ## Oprydning og kontrol
 
-- Koblet udvidelser/skyggelog_statistik.py direkte ind i udvidelser/mobil_app.py bag VIS_SKYGGELOG_STATISTIK = True.
+- Fjernet MutationObserver-skjulning i udvidelser/mobil_app.py og gemt er_web_admin i st.session_state.
 - Verificer at alle URL'er bygges med _P = chr(46), og at ingen emojis staar uden for strenge.
