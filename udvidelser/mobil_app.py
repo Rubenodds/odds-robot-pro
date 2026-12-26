@@ -6,7 +6,13 @@ try:
 except Exception:
     vis_live_afvigelse_scanner = None
 
+try:
+    from udvidelser.skyggelog_statistik import vis_skyggelog_statistik
+except Exception:
+    vis_skyggelog_statistik = None
+
 FANE_TITEL = "📱 5. Mobil App & Deling"
+VIS_SKYGGELOG_STATISTIK = True
 _P = chr(46)
 
 
@@ -99,6 +105,10 @@ def vis_modul():
         "2. Tryk på de **tre prikker (⋮)** øverst til højre.\n"
         "3. Vælg **Føj til startskærm** / **Installer app**."
     )
+
+    if VIS_SKYGGELOG_STATISTIK and vis_skyggelog_statistik is not None:
+        st.markdown("---")
+        vis_skyggelog_statistik()
 
     if vis_live_afvigelse_scanner is not None:
         st.markdown("---")
