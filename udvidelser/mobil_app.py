@@ -1,3 +1,5 @@
+import json
+from pathlib import Path
 import streamlit as st
 import streamlit.components.v1 as components
 
@@ -6,10 +8,12 @@ try:
 except Exception:
     vis_live_afvigelse_scanner = None
 
+_SKYGGELOG_FEJL = ""
 try:
     from udvidelser.skyggelog_statistik import vis_skyggelog_statistik
-except Exception:
+except Exception as fejl:
     vis_skyggelog_statistik = None
+    _SKYGGELOG_FEJL = f"{type(fejl).__name__}: {fejl}"
 
 FANE_TITEL = "📱 5. Mobil App & Deling"
 VIS_SKYGGELOG_STATISTIK = True
@@ -67,11 +71,45 @@ def _indsaet_pwa_meta():
         width=0,
     )
 
+def _vis_direkte_skyggelog_fallback():
+    sti = Path("historik") / ("skyggelog_forslag" + _P + "jsonl")
+    st.subheader("Hvad hvis du havde spillet alle forslag (1 enhed pr. spil)")
+    if _SKYGGELOG_FEJL:
+        st.warning(f"Import af skyggelog_statistik fejlede: {_SKYGGELOG_FEJL}")
+    if not sti.exists():
+        st.info("Filen historik/skyggelog_forslag.jsonl blev ikke fundet.")
+        return
+    poster = []
+    with sti.open("r", encoding="utf-8") as fh:
+        for linje in fh:
+            tekst = linje.strip()
+            if not tekst:
+                continue
+            try:
+                obj = json.loads(tekst)
+            except json.JSONDecodeError:
+                continue
+            if isinstance(obj, dict):
+                poster.append(obj)
+    afventer = sum(1 for p in poster if p.get("status") == "afventer")
+    vandt = sum(1 for p in poster if p.get("status") == "vandt")
+    tabt = sum(1 for p in poster if p.get("status") == "tabt")
+    st.info(
+        f"Logget i alt: {len(poster)} | Vandt: {vandt} | Tabt: {tabt} | Afventer: {afventer}"
+    )
+
 def vis_modul():
     _indsaet_pwa_meta()
 
-    if VIS_SKYGGELOG_STATISTIK and vis_skyggelog_statistik is not None:
-        vis_skyggelog_statistik()
+    if VIS_SKYGGELOG_STATISTIK:
+        if vis_skyggelog_statistik is not None:
+            try:
+                vis_skyggelog_statistik()
+            except Exception as fejl:
+                st.error(f"Fejl i vis_skyggelog_statistik: {type(fejl).__name__}: {fejl}")
+                _vis_direkte_skyggelog_fallback()
+        else:
+            _vis_direkte_skyggelog_fallback()
 
     if not _er_web_admin():
         return
