@@ -1,10 +1,9 @@
-markdown
 # Odds Robot Pro - Onskeliste og Roadmap
 
-Opdateret: 26-12-2026 kl. 11:42 (dansk tid)
+Opdateret: 26-12-2026 kl. 11:59 (dansk tid)
 Repo: Rubenodds/odds-robot-pro
 Live: a4fvsw9j8o.streamlit.app
-Status: 39 filer koerer + 4 isolerede filer + workflow klar (dk_bookmaker_filter.py, samlet_forslag_pipeline.py, historik/forslag_skyggelog.py, historik/koer_daglig_skyggelog.py og .github/workflows/skyggelog_auto.yml)
+Status: Aktivt repo inkl. bookmaker_filter.py, samlet_forslag_pipeline.py, halvleg_h2h_visning.py, kupon_kort.py, bruger_adskillelse.py, historik/forslag_skyggelog.py, historik/koer_daglig_skyggelog.py og .github/workflows/skyggelog_auto.yml
 
 ## Laaste regler og arkitektur
 
@@ -17,7 +16,10 @@ Status: 39 filer koerer + 4 isolerede filer + workflow klar (dk_bookmaker_filter
 ## Leveret og aktivt
 
 - billed_hjaelp.py: 50%-odds-gulv + 4 skalerede valg + skift-knap.
-- udvidelser/dk_bookmaker_filter.py: Vaelger hoejeste reelle odds blandt dansk-licenserede spiludbydere som selve forslaget, mens alle indlaeste bookmakere indgaar i median, nr. 2 og n.
+- udvidelser/halvleg_h2h_visning.py: Henter 1H O0,5, 2H O1,5, PPG hjemme/ude og H2H paa reelle kampe og fylder pausetal op via summary op til 5 kampe (n_ht < _MAKS_SUMMARY).
+- udvidelser/kupon_kort.py: Afsluttet og aktivt.
+- udvidelser/bruger_adskillelse.py: Ligger i udvidelser/.
+- udvidelser/bookmaker_filter.py: Vaelger hoejeste reelle odds blandt dansk-licenserede spiludbydere som selve forslaget, mens alle indlaeste bookmakere indgaar i median, nr. 2 og n.
 - udvidelser/samlet_forslag_pipeline.py: Samler markedsspredning, reel spillerform (60% nyere form + 40% Poisson paa saesonsnit) og konkret forklaring paa, hvorfor oddset er sat for hoejt.
 - historik/forslag_skyggelog.py: Komplet skyggelog med separat spiller- og retningsmatch (over/under) paa player_* og totals, bevarer al historik i JSONL og auto-afgoer bekraeftede kampe.
 - historik/koer_daglig_skyggelog.py + .github/workflows/skyggelog_auto.yml: Automatisk koersel kl. 07:15, 15:15 og 22:15 UTC der henter odds/resultater og committer historik/skyggelog_forslag.jsonl tilbage til GitHub uden Supabase og uden inaktivitetspause.
@@ -25,20 +27,13 @@ Status: 39 filer koerer + 4 isolerede filer + workflow klar (dk_bookmaker_filter
 
 ## Prioriteret roadmap
 
-1. udvidelser/halvlegstendenser.py (NAESTE)
-   - 1H/2H-tendenser og H2H-visning baseret udelukkende paa reelle, afgjorte kampe.
-   - Kampe uden verificeret pausestilling udelades og vises som manglende datagrundlag.
-   - Periode-noegler holdes generiske, saa senere sportsgrene kan kobles paa uden omskrivning.
-2. udvidelser/kupon_kort.py
-   - Kompakt kortvisning af kuponer med ren datakontrakt, klar til genbrug i senere PWA-forside.
-3. Flere sportsgrene
+1. Flere sportsgrene (NAESTE)
    - Udvidelse via periode-adapter i odds_motor/ og historik/ uden aendringer i laaste kernefiler.
-4. udvidelser/bruger_adskillelse.py
-   - Afventer endelig lagringsbeslutning uden Supabase og uden inaktivitetspause foer PWA-overgang.
-5. Hurtig PWA-forside paa PC (senere spor)
+2. Hurtig PWA-forside paa PC (senere spor)
    - Tynd frontend oven paa de isolerede Python-moduler.
 
 ## Oprydning og kontrol
 
-- Rettet spiller- og retningsmatch (over/under) i historik/forslag_skyggelog.py og renset git user.email i skyggelog_auto.yml.
+- Ret import i udvidelser/samlet_forslag_pipeline.py til udvidelser.bookmaker_filter, saa den matcher filnavnet udvidelser/bookmaker_filter.py.
+- Flyttet udvidelser/bruger_adskillelse.py til Leveret og aktivt efter tjek af udvidelser/.
 - Verificer at alle URL'er bygges med _P = chr(46), og at ingen emojis staar uden for strenge.
