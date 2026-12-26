@@ -1,6 +1,6 @@
 # Odds Robot Pro - Ønskeliste og Roadmap
 
-Opdateret: 26-12-2026 kl. 13:55 (dansk tid)
+Opdateret: 26-12-2026 kl. 14:01 (dansk tid)
 Repo: Rubenodds/odds-robot-pro
 Live: a4fvsw9j8o.streamlit.app
 
@@ -28,11 +28,13 @@ Live: a4fvsw9j8o.streamlit.app
 ## Prioriteret roadmap
 1. Live-test på fodbold med skjult modellæring og separat kupon-regnskab [VALGT NÆSTE]
    - Følg ramt vs. ikke ramt på stille forslag pr. markedskategori, mens kr.-regnskabet udelukkende opgøres på spillede kuponer i historik/gemte_kuponer.json.
-2. Dynamisk kampantal op til Maks. kampe [RETTELSE PÅ ØNSKELISTEN - SENERE]
+2. Hold- og event-lås på spilvalg mod krydsforurening [KRITISK RETTELSE PÅ ØNSKELISTEN - SENERE]
+   - Fundet 26-12-2026 kl. 14:01: Bradford City vs Stockport County (England - League One) viste [Handicap] Leeds United 1.5 fra en anden kamp. Indfør hård validering i udvidelser/samlet_forslag_pipeline.py, så ethvert holdbaseret spilvalg (fx h2h og handicap) afvises, hvis holdet ikke matcher hjemme- eller udeholdet på samme event_id.
+3. Dynamisk kampantal op til Maks. kampe [RETTELSE PÅ ØNSKELISTEN - SENERE]
    - Stop kuponopbygning så snart brugerens valgte min_odds er nået inden for maks_odds (uanset om det rammer lige over min_odds eller lidt højere med færre kampe), og brug maks_kampe som øvre loft frem for fyldmål. Udkast ligger klar i odds_motor/dynamisk_kupon_stop.py, men kobles først på senere.
-3. Dommeropslag og ærlig fallback-tekst [RETTELSE PÅ ØNSKELISTEN - SENERE]
+4. Dommeropslag og ærlig fallback-tekst [RETTELSE PÅ ØNSKELISTEN - SENERE]
    - Kobl udvidelser/dommer_opslag.py på visningen så holdnavne med &/støjord (fx Brighton & Hove Albion) og officials-lister fanger allerede udpegede dommere, og erstat "Dommer: Ikke udpeget endnu" med "Ikke fundet i datakilde", når opslaget er tomt.
-4. Flere sportsgrene (afventer resultat af fodbold-test)
+5. Flere sportsgrene (afventer resultat af fodbold-test)
    - Udvidelse via periode-adapter i odds_motor/ og historik/ uden ændringer i låste kernefiler.
-5. Hurtig PWA-forside på PC (senere spor)
+6. Hurtig PWA-forside på PC (senere spor)
    - Tynd frontend oven på de isolerede Python-moduler.
