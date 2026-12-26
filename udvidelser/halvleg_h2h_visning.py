@@ -126,8 +126,10 @@ def hent_hjemme_ude_tendens_v2(slug, team_id, er_hjemme):
                 ev_id = ev.get("id") or comp.get("id")
                 if ev_id:
                     mangler_ht.append((str(ev_id), total_maal))
-        if n_ht == 0 and mangler_ht:
-            for ev_id, total_maal in mangler_ht[-_MAKS_SUMMARY:]:
+        if n_ht < _MAKS_SUMMARY and mangler_ht:
+            for ev_id, total_maal in reversed(mangler_ht):
+                if n_ht >= _MAKS_SUMMARY:
+                    break
                 g1 = _hent_pause_maal_fra_summary(slug, ev_id)
                 if g1 is None:
                     continue
