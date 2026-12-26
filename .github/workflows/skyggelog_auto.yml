@@ -23,10 +23,7 @@ jobs:
       - name: Koer skyggelog og auto-afgoerelse
         env:
           PYTHONPATH: .
-          ODDS_FEED_URL: ${{ secrets.ODDS_FEED_URL }}
-          ODDS_FEED_TOKEN: ${{ secrets.ODDS_FEED_TOKEN }}
-          RESULTAT_FEED_URL: ${{ secrets.RESULTAT_FEED_URL }}
-          RESULTAT_FEED_TOKEN: ${{ secrets.RESULTAT_FEED_TOKEN }}
+          ODDS_API_KEY: ${{ secrets.ODDS_API_KEY }}
         run: python -m historik.koer_daglig_skyggelog
 
       - name: Gem historik tilbage i repo
