@@ -1,9 +1,10 @@
+markdown
 # Odds Robot Pro - Onskeliste og Roadmap
 
-Opdateret: 24-12-2026 kl. 10:09 (dansk tid)
+Opdateret: 26-12-2026 kl. 11:42 (dansk tid)
 Repo: Rubenodds/odds-robot-pro
 Live: a4fvsw9j8o.streamlit.app
-Status: 39 filer koerer + 2 nye isolerede filer klar til oprettelse (dk_bookmaker_filter.py og samlet_forslag_pipeline.py)
+Status: 39 filer koerer + 4 isolerede filer + workflow klar (dk_bookmaker_filter.py, samlet_forslag_pipeline.py, historik/forslag_skyggelog.py, historik/koer_daglig_skyggelog.py og .github/workflows/skyggelog_auto.yml)
 
 ## Laaste regler og arkitektur
 
@@ -17,7 +18,9 @@ Status: 39 filer koerer + 2 nye isolerede filer klar til oprettelse (dk_bookmake
 
 - billed_hjaelp.py: 50%-odds-gulv + 4 skalerede valg + skift-knap.
 - udvidelser/dk_bookmaker_filter.py: Vaelger hoejeste reelle odds blandt dansk-licenserede spiludbydere som selve forslaget, mens alle indlaeste bookmakere indgaar i median, nr. 2 og n.
-- udvidelser/samlet_forslag_pipeline.py: Samler markedsspredning, reel spillerform (60% nyere form + 40% Poisson paa saesonsnit) og konkret forklaring paa, hvorfor oddset er sat for hoejt (erstatter separate udkast til markeds_spredning.py, spiller_analyse.py og overodds_forklaring.py).
+- udvidelser/samlet_forslag_pipeline.py: Samler markedsspredning, reel spillerform (60% nyere form + 40% Poisson paa saesonsnit) og konkret forklaring paa, hvorfor oddset er sat for hoejt.
+- historik/forslag_skyggelog.py: Komplet skyggelog med separat spiller- og retningsmatch (over/under) paa player_* og totals, bevarer al historik i JSONL og auto-afgoer bekraeftede kampe.
+- historik/koer_daglig_skyggelog.py + .github/workflows/skyggelog_auto.yml: Automatisk koersel kl. 07:15, 15:15 og 22:15 UTC der henter odds/resultater og committer historik/skyggelog_forslag.jsonl tilbage til GitHub uden Supabase og uden inaktivitetspause.
 - Strategi laast: byg logik i Python fra tlf., hurtig PWA-forside paa PC senere.
 
 ## Prioriteret roadmap
@@ -37,5 +40,5 @@ Status: 39 filer koerer + 2 nye isolerede filer klar til oprettelse (dk_bookmake
 
 ## Oprydning og kontrol
 
-- Konsolideret markeds_spredning, spiller_analyse og overodds_forklaring i udvidelser/samlet_forslag_pipeline.py for at undgaa loese/doede filer.
+- Rettet spiller- og retningsmatch (over/under) i historik/forslag_skyggelog.py og renset git user.email i skyggelog_auto.yml.
 - Verificer at alle URL'er bygges med _P = chr(46), og at ingen emojis staar uden for strenge.
