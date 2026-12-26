@@ -69,12 +69,16 @@ def _indsaet_pwa_meta():
 
 def vis_modul():
     _indsaet_pwa_meta()
+
+    if VIS_SKYGGELOG_STATISTIK and vis_skyggelog_statistik is not None:
+        vis_skyggelog_statistik()
+
     if not _er_web_admin():
-        st.info("Denne fane kraever admin-link (?admin=1).")
         return
 
+    st.markdown("---")
     st.subheader("📲 Del Odds Robot Pro som Mobil App")
-    st.caption("Kun synlig for dig via admin-link. Andre ser kun Fane 1–4.")
+    st.caption("Admin-værktøjer (kun synlige via ?admin=1).")
 
     app_url = f"https://a4fvsw9j8o{_P}streamlit{_P}app"
     st.markdown("### 🔗 1. Kopier og send dette link")
@@ -91,10 +95,6 @@ def vis_modul():
         "2. Tryk på de **tre prikker (⋮)** øverst til højre.\n"
         "3. Vælg **Føj til startskærm** / **Installer app**."
     )
-
-    if VIS_SKYGGELOG_STATISTIK and vis_skyggelog_statistik is not None:
-        st.markdown("---")
-        vis_skyggelog_statistik()
 
     if vis_live_afvigelse_scanner is not None:
         st.markdown("---")
