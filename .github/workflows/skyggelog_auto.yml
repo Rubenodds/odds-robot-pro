@@ -1,0 +1,39 @@
+name: Skyggelog auto-scan og resultat-afgoerelse
+
+on:
+  schedule:
+    - cron: "15 7,15,22 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  opdater-skyggelog:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Hent repo
+        uses: actions/checkout@v4
+
+      - name: Opsaet Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Koer skyggelog og auto-afgoerelse
+        env:
+          PYTHONPATH: .
+          ODDS_FEED_URL: ${{ secrets.ODDS_FEED_URL }}
+          ODDS_FEED_TOKEN: ${{ secrets.ODDS_FEED_TOKEN }}
+          RESULTAT_FEED_URL: ${{ secrets.RESULTAT_FEED_URL }}
+          RESULTAT_FEED_TOKEN: ${{ secrets.RESULTAT_FEED_TOKEN }}
+        run: python -m historik.koer_daglig_skyggelog
+
+      - name: Gem historik tilbage i repo
+        run: |
+          if [ -f historik/skyggelog_forslag.jsonl ]; then
+            git config user.name "odds-robot-pro"
+            git config user.email "odds-robot-pro@localhost"
+            git add historik/skyggelog_forslag.jsonl
+            git diff --cached --quiet || (git commit -m "Opdater skyggelog historik" && git push)
+          fi
