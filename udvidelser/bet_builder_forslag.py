@@ -7,19 +7,51 @@ except Exception:
 
 _P = chr(46)
 
-TILLADTE_BB_MARKEDER = (
-    "player_goals",
-    "player_goal_scorer_anytime",
-    "player_assists",
-    "player_goal_or_assist",
-    "player_shots_on_target",
-    "player_shots",
-    "player_fouls_committed",
-    "player_fouls_suffered",
-    "player_cards",
-    "btts",
-    "totals",
+PRIORITEREDE_GRUPPER = (
+    (
+        "maal_og_assist",
+        (
+            "player_goals",
+            "player_goal_scorer_anytime",
+            "player_goal_or_assist",
+            "player_assists",
+        ),
+    ),
+    (
+        "skud",
+        (
+            "player_shots_on_target",
+            "player_shots",
+        ),
+    ),
+    (
+        "forseelser",
+        (
+            "player_fouls_committed",
+            "player_fouls_suffered",
+        ),
+    ),
+    (
+        "kort",
+        ("player_cards",),
+    ),
+    (
+        "kamp_maal",
+        (
+            "btts",
+            "totals",
+        ),
+    ),
 )
+
+GRUPPE_RANG = {}
+TILLADTE_BB_MARKEDER = []
+for _idx, (_gruppe_navn, _markeder) in enumerate(PRIORITEREDE_GRUPPER):
+    for _m in _markeder:
+        GRUPPE_RANG[_m] = _idx
+        TILLADTE_BB_MARKEDER.append(_m)
+TILLADTE_BB_MARKEDER = tuple(TILLADTE_BB_MARKEDER)
+GRUPPE_MARKEDER = dict(PRIORITEREDE_GRUPPER)
 
 
 def _til_float(vaerdi):
@@ -29,11 +61,15 @@ def _til_float(vaerdi):
         return None
 
 
+def _marked_navn(post):
+    return str(post.get("market") or post.get("marked") or "").strip().lower()
+
+
 def _korrelations_faktor(ben_liste):
     maal_ben = 0
     forseelse_ben = 0
     for ben in ben_liste:
-        m = str(ben.get("market") or ben.get("marked") or "").lower()
+        m = _marked_navn(ben)
         if any(k in m for k in ("goal", "scorer", "assist", "btts", "total")):
             maal_ben += 1
         elif "foul" in m or "card" in m:
@@ -52,6 +88,46 @@ def _estimer_odds(ben_liste):
     return round(raat, 2), faktor, round(max(1.10, raat * faktor), 2)
 
 
+def _sorter_prioriteret(poster, min_ben, loft, oensket):
+    pr_gruppe = {}
+    for post in poster:
+        rang = GRUPPE_RANG.get(_marked_navn(post), 99)
+        pr_gruppe.setdefault(rang, []).append(post)
+
+    for rang in pr_gruppe:
+        pr_gruppe[rang].sort(
+            key=lambda r: (
+                _til_float(r.get("edge_pct")) or 0.0,
+                _til_float(r.get("odds")) or 0.0,
+            ),
+            reverse=True,
+        )
+
+    ordnede = []
+    runde = 0
+    while True:
+        tilfoejet = False
+        for rang in sorted(pr_gruppe):
+            liste = pr_gruppe[rang]
+            if runde < len(liste):
+                ordnede.append(liste[runde])
+                tilfoejet = True
+        if not tilfoejet:
+            break
+        runde += 1
+
+    valgte = []
+    for post in ordnede:
+        if len(valgte) >= loft:
+            break
+        valgte.append(post)
+        if len(valgte) >= min_ben:
+            _, _, est = _estimer_odds(valgte)
+            if est >= oensket:
+                break
+    return valgte
+
+
 def byg_bet_builder(
     kandidater,
     hjemmehold,
@@ -60,18 +136,30 @@ def byg_bet_builder(
     maal_odds,
     min_ben=2,
     maks_ben=6,
+    valgte_grupper=None,
 ):
     oensket = _til_float(maal_odds)
     if not kamp_event_id or oensket is None or oensket <= 1.10:
         return None
+
+    if valgte_grupper is not None:
+        tilladte = {
+            m
+            for g in valgte_grupper
+            for m in GRUPPE_MARKEDER.get(g, ())
+        }
+        if not tilladte:
+            return None
+    else:
+        tilladte = set(TILLADTE_BB_MARKEDER)
 
     gyldige = []
     sete_valg = set()
     for post in kandidater or ():
         if not isinstance(post, dict):
             continue
-        marked = str(post.get("market") or post.get("marked") or "").strip().lower()
-        if marked not in TILLADTE_BB_MARKEDER:
+        marked = _marked_navn(post)
+        if marked not in tilladte:
             continue
         odds = _til_float(post.get("odds"))
         if odds is None or odds <= 1.05:
@@ -92,23 +180,10 @@ def byg_bet_builder(
         sete_valg.add(noegle)
         gyldige.append(post)
 
-    gyldige.sort(
-        key=lambda r: (_til_float(r.get("edge_pct")) or 0.0, _til_float(r.get("odds")) or 0.0),
-        reverse=True,
-    )
-
-    loft = max(int(min_ben), int(maks_ben))
-    valgte = []
-    for post in gyldige:
-        if len(valgte) >= loft:
-            break
-        valgte.append(post)
-        if len(valgte) >= int(min_ben):
-            _, _, est = _estimer_odds(valgte)
-            if est >= oensket:
-                break
-
-    if len(valgte) < int(min_ben):
+    min_antal = max(2, int(min_ben))
+    loft = max(min_antal, int(maks_ben))
+    valgte = _sorter_prioriteret(gyldige, min_antal, loft, oensket)
+    if len(valgte) < min_antal:
         return None
 
     raat_odds, faktor, estimeret_odds = _estimer_odds(valgte)
