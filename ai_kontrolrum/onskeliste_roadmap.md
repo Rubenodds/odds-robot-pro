@@ -70,3 +70,31 @@ Live: a4fvsw9j8o.streamlit.app
 - [ ] Kobl Fane 1, Fane 2 og kuponscanner gennem samme KreditVogter-instans for 0-kredit genbrug.
 - [ ] Filtrer /v4/sports/{sport}/events (0 kreditter) paa kampstart-vindue foer kald til spillermarkeder.
 - [ ] Adskil maalmands-rangering fra markspillere, saa redninger_pr_90 kun vaegtes paa maalmandsposition.
+# Odds Robot Pro - Onskeliste og Roadmap
+
+- Opdateret (dansk tid): 01-01-2027 kl. 20:39 CET
+- Startnoegle: ORP-20270101-2039-BYGKUPON-KOMPLET-V10
+- Repo: Rubenodds/odds-robot-pro (branch: main)
+- Live: a4fvsw9j8o.streamlit.app
+
+## Faste arkitektur-regler
+1. app.py (2885t) og 9 kernefiler er 100% LAAST.
+2. Alt nyt isoleres i udvidelser/, odds_motor/, historik/ eller ai_kontrolrum/.
+3. Modulaer opbygning, URL-bygning med _P = chr(46), ingen emojis uden for strenge.
+4. Nul fake/random/skalerede data, 50%-odds-gulv i Mappe 3, ingen inaktivitetspause, ingen Supabase.
+5. Proaktiv udfordring, oprydning og fuld flettet roadmap med dansk tid og frisk startnoegle ved aendringer.
+
+## Aktuel status (01-01-2027 kl. 20:39 CET)
+- Live fodbold-test koerer uden inaktivitetspause; 287 Odds API-kreditter tilbage efter foerste scan (213 brugt).
+- historik/saeson_maalform.py koerer som rent saeson-arkiv uden syntetiske fallback-tal.
+- odds_motor/spiller_kort_matchup.py udvidet med afleveringer, redninger, maal, skud paa maal og frispark faaet pr. 90 min med kort-fokuseret prioritet_score.
+- odds_motor/kredit_vogter.py bruger dansk licens-whitelist via bookmakers= (1 region-aekvivalent op til 10 bookmakers), pinnacle som benchmark, dynamisk TTL efter kickoff-tid og eksplicit VogterSvar-status.
+- odds_motor/afvigelse.py genskabt med eksakte imports fra odds_motor.reel_vaerdi samt analyser_marked_afvigelse, scan_odds_afvigelser og vis_afvigelse_boks med dansk licens-stempel.
+- odds_motor/byg_kupon.py erstatter skalerede maal-odds og dublet-forslag med vurder_spillet_byg_vaeddemal() og vis_byg_kupon_vurdering() under 50%-odds-gulvet i Mappe 3.
+
+## Naeste opgaver og oenskeliste
+- [ ] Overskriv odds_motor/byg_kupon.py og ai_kontrolrum/onskeliste_roadmap.md paa main og tjek at eksisterende imports i Mappe 3 matcher.
+- [ ] Afstem _DANSKE_LICENS_NOEGLER og DANSKE_LICENS_BOOKMAKERS mod de konkrete danske konti brugeren spiller hos.
+- [ ] Kobl Fane 1, Fane 2 og kuponscanner gennem samme KreditVogter-instans for 0-kredit genbrug.
+- [ ] Filtrer /v4/sports/{sport}/events (0 kreditter) paa kampstart-vindue foer kald til spillermarkeder.
+- [ ] Adskil maalmands-rangering fra markspillere, saa redninger_pr_90 kun vaegtes paa maalmandsposition.
