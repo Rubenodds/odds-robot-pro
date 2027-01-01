@@ -43,3 +43,30 @@ Live: a4fvsw9j8o.streamlit.app
    - Udvidelse via periode-adapter i odds_motor/ og historik/ uden ændringer i låste kernefiler.
 6. Hurtig PWA-forside på PC (senere spor)
    - Tynd frontend oven på de isolerede Python-moduler.
+# Odds Robot Pro - Onskeliste og Roadmap
+
+- Opdateret (dansk tid): 01-01-2027 kl. 19:54 CET
+- Startnoegle: ORP-20270101-1954-AFVIGELSE-DK-V6
+- Repo: Rubenodds/odds-robot-pro (branch: main)
+- Live: a4fvsw9j8o.streamlit.app
+
+## Faste arkitektur-regler
+1. app.py (2885t) og 9 kernefiler er 100% LAAST.
+2. Alt nyt isoleres i udvidelser/, odds_motor/, historik/ eller ai_kontrolrum/.
+3. Modulaer opbygning, URL-bygning med _P = chr(46), ingen emojis uden for strenge.
+4. Nul fake/random data, 50%-odds-gulv i Mappe 3, ingen inaktivitetspause, ingen Supabase.
+5. Proaktiv udfordring, oprydning og fuld flettet roadmap med dansk tid og frisk startnoegle ved aendringer.
+
+## Aktuel status (01-01-2027 kl. 19:54 CET)
+- Live fodbold-test koerer uden inaktivitetspause; 287 Odds API-kreditter tilbage efter foerste scan (213 brugt).
+- historik/saeson_maalform.py koerer som rent saeson-arkiv uden syntetiske fallback-tal.
+- odds_motor/spiller_kort_matchup.py udvidet med afleveringer, redninger, maal, skud paa maal og frispark faaet pr. 90 min med kort-fokuseret prioritet_score.
+- odds_motor/kredit_vogter.py bruger dansk licens-whitelist via bookmakers= (1 region-aekvivalent op til 10 bookmakers), pinnacle som benchmark, dynamisk TTL efter kickoff-tid og eksplicit VogterSvar-status.
+- odds_motor/afvigelse.py (erstatter forslaget fejlodds_forklarer.py) bevarer nye spillere (0 ekstra API-kreditter) og forklarer praecist hvilken dansk-licenseret bookmaker der har top-oddset mod median, nr. 2 og pinnacle.
+
+## Naeste opgaver og oenskeliste
+- [ ] Overskriv odds_motor/afvigelse.py og ai_kontrolrum/onskeliste_roadmap.md paa main (hvis afvigelse.py ikke er laast).
+- [ ] Afstem DANSKE_LICENS_BOOKMAKERS mod de konkrete danske konti brugeren spiller hos.
+- [ ] Kobl Fane 1, Fane 2 og kuponscanner gennem samme KreditVogter-instans for 0-kredit genbrug.
+- [ ] Filtrer /v4/sports/{sport}/events (0 kreditter) paa kampstart-vindue foer kald til spillermarkeder.
+- [ ] Adskil maalmands-rangering fra markspillere, saa redninger_pr_90 kun vaegtes paa maalmandsposition.
