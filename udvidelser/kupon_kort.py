@@ -1,7 +1,13 @@
 import html
 import math
+import re
 import textwrap
 import streamlit as st
+
+try:
+    from udvidelser.bet_builder_visning import vis_bet_builder_panel
+except Exception:
+    vis_bet_builder_panel = None
 
 _P = chr(46)
 
@@ -41,6 +47,27 @@ def _dk_tal(val, dec=2):
     return f"{val:.{dec}f}".replace(_P, ",")
 
 
+def _split_kamp_hold(raekke, kamp_tekst):
+    hjemme = str(
+        raekke.get("hjemme") or raekke.get("home_team") or raekke.get("hjemmehold") or ""
+    ).strip()
+    ude = str(
+        raekke.get("ude") or raekke.get("away_team") or raekke.get("udehold") or ""
+    ).strip()
+    if hjemme and ude:
+        return hjemme, ude
+    if kamp_tekst:
+        dele = re.split(
+            r"\s+(?:vs" + _P + r"?|v" + _P + r"?|-|–)\s+",
+            kamp_tekst,
+            maxsplit=1,
+            flags=re.IGNORECASE,
+        )
+        if len(dele) == 2:
+            return dele[0].strip(), dele[1].strip()
+    return hjemme, ude
+
+
 def tjek_odds_gulv(odds, kamp_odds=None):
     o = _float_eller_none(odds)
     ref = _float_eller_none(kamp_odds)
@@ -61,10 +88,15 @@ def normaliser_valg(raekker):
         ref = _float_eller_none(r.get("kamp_odds") or r.get("reference_odds"))
         if not kamp and not valg:
             continue
+        hjemme, ude = _split_kamp_hold(r, kamp)
+        event_id = r.get("kamp_event_id") or r.get("event_id") or r.get("kamp_id")
         gulv_info = tjek_odds_gulv(odds, ref)
         rensede.append(
             {
                 "kamp": kamp or "Ukendt kamp",
+                "hjemme": hjemme,
+                "ude": ude,
+                "event_id": str(event_id).strip() if event_id else "",
                 "valg": valg or "Ikke angivet",
                 "odds": odds,
                 "kamp_odds": ref,
@@ -176,7 +208,14 @@ def byg_kupon_svg(valg_liste, titel="Odds Robot Pro", tidsstempel="", indsats=No
     return "\n".join(linjer)
 
 
-def vis_kupon_kort(raekker, titel="Kupon-kvittering", tidsstempel="", indsats=None, status=""):
+def vis_kupon_kort(
+    raekker,
+    titel="Kupon-kvittering",
+    tidsstempel="",
+    indsats=None,
+    status="",
+    bet_builder_kandidater=None,
+):
     valg_liste = normaliser_valg(raekker)
     if not valg_liste:
         st.caption("Kupon-kort: Ingen valg at vise (n=0)")
@@ -199,13 +238,27 @@ def vis_kupon_kort(raekker, titel="Kupon-kvittering", tidsstempel="", indsats=No
             file_name="kupon_kort.svg",
             mime="image/svg+xml",
         )
+        if vis_bet_builder_panel is not None and bet_builder_kandidater:
+            bb_kampe = [
+                v for v in valg_liste if v["event_id"] and v["hjemme"] and v["ude"]
+            ]
+            if bb_kampe:
+                etiketter = [v["kamp"] for v in bb_kampe]
+                valgt_idx = st.selectbox(
+                    "Vaelg kamp til Bet Builder",
+                    options=range(len(bb_kampe)),
+                    format_func=lambda idx: etiketter[idx],
+                    key="kk_bb_kamp_" + str(titel),
+                )
+                valgt_kamp = bb_kampe[valgt_idx]
+                vis_bet_builder_panel(
+                    kandidater=bet_builder_kandidater,
+                    hjemmehold=valgt_kamp["hjemme"],
+                    udehold=valgt_kamp["ude"],
+                    kamp_event_id=valgt_kamp["event_id"],
+                )
 
 
 def vis_eksempel_kupon():
     vis_kupon_kort(
         EKSEMPEL_KUPON,
-        titel="Odds Robot Pro - Byg Vaeddemaal",
-        tidsstempel="22-12-2026 kl. 19:35",
-        indsats=100.0,
-        status="Manuelt aflast",
-    )
