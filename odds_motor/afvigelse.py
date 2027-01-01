@@ -1,268 +1,190 @@
-"""Afvigelses- og vaerdiberegning inkl. dansk-licenseret fejlodds-forklaring.
-
-Indeholder alle oprindelige funktioner (gyldigt_odds, dk_tal,
-beregn_fair_odds_gruppe, beregn_reel_vaerdi, anbefal_indsats) samt
-forklar_afvigelse() til danske licenser og nye spillere.
-Roerer ikke app.py (2885t) eller laaste kernefiler.
-Ingen fake/random data, ingen Supabase, ingen inaktivitetspause.
-"""
-
-from __future__ import annotations
-
-from dataclasses import dataclass
-import math
 import statistics
-from typing import Iterable, Mapping, Optional
-
-try:
-    from odds_motor.kredit_vogter import er_spilbar_dansk_licens
-except ImportError:
-    _DANSKE_LICENS_FALLBACK = (
-        "nordicbet",
-        "betsson",
-        "leovegas",
-        "leovegas_se",
-        "unibet_uk",
-        "betfair_ex_eu",
-    )
-
-    def er_spilbar_dansk_licens(bookmaker_key: str) -> bool:
-        return bookmaker_key.strip().lower() in _DANSKE_LICENS_FALLBACK
+import streamlit as st
+from odds_motor.reel_vaerdi import (
+    anbefal_indsats,
+    beregn_fair_odds_gruppe,
+    beregn_reel_vaerdi,
+    dk_tal,
+    gyldigt_odds,
+)
 
 _P = chr(46)
-MIN_STIKPROEVE = 3
-MIN_HISTORIK_AFGJORTE = 5
-NY_SPILLER_MINUTTER_GRAENSE = 270.0
+
+_DANSKE_LICENS_NOEGLER = (
+    "nordicbet",
+    "betsson",
+    "leovegas",
+    "unibet",
+    "betfair",
+)
 
 
-def gyldigt_odds(raw):
-    if isinstance(raw, dict):
-        raw = raw.get("value", raw.get("displayValue"))
-    if raw is None or raw == "":
-        return None
-    if isinstance(raw, str):
-        raw = raw.strip().replace(",", _P)
-    try:
-        val = float(raw)
-        return val if math.isfinite(val) and val > 1.0 else None
-    except (TypeError, ValueError):
-        return None
+def _er_dansk_licens_navn(udbyder_navn):
+    lav = str(udbyder_navn or "").strip().lower()
+    if not lav:
+        return False
+    return any(n in lav for n in _DANSKE_LICENS_NOEGLER)
 
 
-def dk_tal(val, dec=2):
-    if val is None:
-        return "-"
-    return f"{val:.{dec}f}".replace(_P, ",")
+def _skala(top_odds, score_pct, n_udbydere):
+    stjerner = max(1, min(5, int(max(0.0, score_pct) // 10)))
+    graenser = (1.80, 2.50, 4.00, 6.50)
+    risiko = 1 + sum(1 for g in graenser if top_odds >= g)
+    if n_udbydere <= 3 and risiko < 5:
+        risiko += 1
+    return stjerner, risiko
 
 
-def beregn_fair_odds_gruppe(udfald_odds):
-    gyldige = {
-        str(k): o
-        for k, v in (udfald_odds or {}).items()
-        if (o := gyldigt_odds(v)) is not None
-    }
-    if len(gyldige) < 2:
-        return None
-    ra_impl = {k: 1.0 / v for k, v in gyldige.items()}
-    total = sum(ra_impl.values())
-    if total <= 0.0:
-        return None
-    return {
-        "fair_odds": {k: round(total / p, 2) for k, p in ra_impl.items()},
-        "margin_pct": round((total - 1.0) * 100.0, 2),
-    }
+def _forklar(navn, top_navn, top, med, afv, nr2_pct, n, reel_info, spilbar_dk):
+    kant = round((100.0 / med) - (100.0 / top), 1)
+    licens_txt = "Spilbar dansk licens" if spilbar_dk else "Benchmark (tjek dansk licens)"
+    for_txt = (
+        f"Hoejeste fejlodds ligger hos {top_navn} ({licens_txt}): "
+        f"+{dk_tal(afv, 1)}% over median ({dk_tal(med)}) "
+        f"og +{dk_tal(nr2_pct, 1)}% over nr. 2 (n={n}, {dk_tal(kant, 1)} pct. lavere impl. krav)."
+    )
+    if reel_info is not None:
+        for_txt += f" Fair odds: {dk_tal(reel_info['fair_odds'])} (reel EV {dk_tal(reel_info['reel_ev_pct'], 1)}%)."
+    adv = []
+    if not spilbar_dk:
+        adv.append("top-odds ligger ikke paa kendt dansk licens")
+    if "player_" in navn.lower():
+        adv.append("spillermarked (behold nye spillere, tjek regler for skud og startplads)")
+    if n <= 3:
+        adv.append(f"lille stikproeve (n={n})")
+    if nr2_pct <= 0.0:
+        adv.append("slaar ikke nr. 2")
+    if afv >= 50.0:
+        adv.append("ekstremt spring")
+    if top >= 4.00:
+        adv.append(f"hoejt odds ({dk_tal(top)})")
+    if not adv:
+        adv.append("tjek startopstilling og aktuelt odds")
+    return for_txt, "Pas pa: " + "; ".join(adv) + "."
 
 
-def beregn_reel_vaerdi(top_odds, fair_odds, naest_hoejeste, kamp_odds=None):
-    top = gyldigt_odds(top_odds)
-    fair = gyldigt_odds(fair_odds)
-    nr2 = gyldigt_odds(naest_hoejeste)
-    if top is None or fair is None or nr2 is None:
-        return None
-    ref = gyldigt_odds(kamp_odds)
-    if ref is not None and top < round(ref * 0.5, 4):
-        return None
-    ev_pct = round(((top / fair) - 1.0) * 100.0, 1)
-    spring_nr2_pct = round(((top / nr2) - 1.0) * 100.0, 1)
-    return {
-        "reel_ev_pct": ev_pct,
-        "fair_odds": round(fair, 2),
-        "spring_nr2_pct": spring_nr2_pct,
-        "er_reel_vaerdi": ev_pct > 0.0 and spring_nr2_pct > 0.0,
-    }
-
-
-def anbefal_indsats(
-    top_odds,
-    fair_odds,
-    n_afgjorte=0,
-    bankroll_kr=2500.0,
-    standard_kr=100.0,
-    min_spil_foer_justering=30,
-    kelly_broek=0.25,
-    min_kr=25.0,
-    maks_kr=200.0,
-    kamp_odds=None,
+def analyser_marked_afvigelse(
+    marked_navn, priser, liga="", min_udbydere=3, min_afvigelse_pct=15.0,
+    kamp_odds=None, fair_odds=None, n_afgjorte=0, bankroll_kr=2500.0, standard_kr=100.0,
 ):
-    odds = gyldigt_odds(top_odds)
-    fair = gyldigt_odds(fair_odds)
-    if odds is None or fair is None:
+    rensede = {}
+    for udbyder, raw in (priser or {}).items():
+        navn = str(udbyder or "").strip()
+        o = gyldigt_odds(raw)
+        if navn and o is not None:
+            rensede[navn] = round(o, 2)
+    n = len(rensede)
+    if n < max(3, int(min_udbydere)):
         return None
+    sorteret = sorted(rensede.items(), key=lambda x: x[1], reverse=True)
+    top_navn, top_odds = sorteret[0]
     ref = gyldigt_odds(kamp_odds)
-    if ref is not None and odds < round(ref * 0.5, 4):
+    if ref is not None and top_odds < round(ref * 0.5, 4):
         return None
-    ev_pct = round(((odds / fair) - 1.0) * 100.0, 1)
-    n_spil = int(n_afgjorte)
-    if n_spil < int(min_spil_foer_justering):
-        return {
-            "indsats_kr": round(float(standard_kr), 2),
-            "ev_pct": ev_pct,
-            "handling": "behold_standard",
-            "grund": f"For faa afgjorte spil (n={n_spil} < {int(min_spil_foer_justering)}).",
-        }
-    fuld_kelly = ((odds * (1.0 / fair)) - 1.0) / (odds - 1.0)
-    if fuld_kelly <= 0.0:
-        return {
-            "indsats_kr": 0.0,
-            "ev_pct": ev_pct,
-            "handling": "spring_over",
-            "grund": f"Ingen reel vaerdi over fair odds (EV {dk_tal(ev_pct, 1)}%).",
-        }
-    afrundet = round((float(bankroll_kr) * fuld_kelly * float(kelly_broek)) / 25.0) * 25.0
-    styret_kr = max(float(min_kr), min(float(maks_kr), afrundet))
-    if styret_kr > float(standard_kr):
-        handling = "oeg"
-    elif styret_kr < float(standard_kr):
-        handling = "minimer"
-    else:
-        handling = "behold_standard"
+    oevrige = [o for _, o in sorteret[1:]]
+    nr2 = oevrige[0]
+    med = round(float(statistics.median(oevrige)), 2)
+    afv = round(((top_odds / med) - 1.0) * 100.0, 1)
+    if afv < abs(float(min_afvigelse_pct)):
+        return None
+    nr2_pct = round(((top_odds / nr2) - 1.0) * 100.0, 1)
+    reel = beregn_reel_vaerdi(top_odds, fair_odds, nr2, kamp_odds=ref)
+    indsats = anbefal_indsats(
+        top_odds, fair_odds if reel is not None else med,
+        n_afgjorte=n_afgjorte, bankroll_kr=bankroll_kr,
+        standard_kr=standard_kr, kamp_odds=ref,
+    )
+    spilbar_dk = _er_dansk_licens_navn(top_navn)
+    dk_status = "SPILBAR_DK_LICENS" if spilbar_dk else "BENCHMARK_IKKE_SPILBAR_DK"
+    navn_ud = str(marked_navn or "").strip() or "Ukendt marked"
+    score = reel["reel_ev_pct"] if reel is not None else afv
+    stjerner, risiko = _skala(top_odds, score, n)
+    for_txt, imod_txt = _forklar(
+        navn_ud, top_navn, top_odds, med, afv, nr2_pct, n, reel, spilbar_dk
+    )
     return {
-        "indsats_kr": round(styret_kr, 2),
-        "ev_pct": ev_pct,
-        "handling": handling,
-        "grund": f"Kvart-Kelly ved EV {dk_tal(ev_pct, 1)}% og odds {dk_tal(odds)} (n={n_spil}).",
+        "liga": str(liga or "").strip() or "Ukendt liga",
+        "marked": navn_ud, "n_udbydere": n, "udbyder": top_navn,
+        "odds": top_odds, "naest_hoejeste": nr2, "spring_nr2_pct": nr2_pct,
+        "median_oevrige": med, "afvigelse_pct": afv,
+        "spilbar_dk": spilbar_dk, "dk_status": dk_status,
+        "reel_info": reel, "indsats_info": indsats,
+        "stjerner": stjerner, "risiko": risiko,
+        "for_spil": for_txt, "imod_spil": imod_txt,
     }
 
 
-@dataclass(frozen=True)
-class OddsTilbud:
-    bookmaker_key: str
-    bookmaker_navn: str
-    odds: float
-
-
-@dataclass(frozen=True)
-class AfvigelseForklaring:
-    spiller_navn: str
-    marked: str
-    status: str
-    top_bookmaker_key: str
-    top_bookmaker_navn: str
-    top_odds: float
-    median_odds: float
-    nr2_odds: float
-    pinnacle_odds: Optional[float]
-    afvigelse_mod_median_pct: float
-    afvigelse_mod_nr2_pct: float
-    impl_forskel_pct_point: float
-    stikproeve_n: int
-    ny_spiller: bool
-    forklaring_tekst: str
-
-
-def _impl_sandsynlighed_pct(odds: float) -> float:
-    return (1.0 / odds) * 100.0
-
-
-def forklar_afvigelse(
-    *,
-    spiller_navn: str,
-    marked: str,
-    tilbud: Iterable[Mapping[str, object]],
-    saeson_minutter: Optional[float] = None,
-    afgjorte_historik: int = 0,
-    min_afvigelse_pct: float = 12.0,
-) -> Optional[AfvigelseForklaring]:
-    """Finder og forklarer hvor det hoejeste fejlodds ligger for en spiller."""
-    gyldige: list[OddsTilbud] = []
-    for raekke in tilbud:
-        key = str(raekke.get("bookmaker_key", "")).strip().lower()
-        navn = str(raekke.get("bookmaker_navn", key)).strip()
-        odds = gyldigt_odds(raekke.get("odds"))
-        if not key or odds is None or odds <= 1.01:
+def scan_odds_afvigelser(
+    markeder, valgte_ligaer=None, min_udbydere=3, min_afvigelse_pct=15.0,
+    n_afgjorte=0, bankroll_kr=2500.0, standard_kr=100.0,
+):
+    filt = {str(x).strip().lower() for x in (valgte_ligaer or ()) if str(x or "").strip()}
+    fund = []
+    for p in (markeder or ()):
+        if not isinstance(p, dict):
             continue
-        gyldige.append(OddsTilbud(bookmaker_key=key, bookmaker_navn=navn, odds=odds))
-
-    if len(gyldige) < MIN_STIKPROEVE:
-        return None
-
-    alle_odds = sorted((t.odds for t in gyldige), reverse=True)
-    median_odds = float(statistics.median(alle_odds))
-    pinnacle_post = next((t.odds for t in gyldige if t.bookmaker_key == "pinnacle"), None)
-
-    dk_tilbud = sorted(
-        (t for t in gyldige if er_spilbar_dansk_licens(t.bookmaker_key)),
-        key=lambda t: t.odds,
+        liga = str(p.get("liga") or p.get("league") or "").strip()
+        if filt and liga.lower() not in filt:
+            continue
+        fair = p.get("fair_odds")
+        if fair is None and isinstance(p.get("udfald_odds"), dict):
+            grp = beregn_fair_odds_gruppe(p.get("udfald_odds"))
+            if grp is not None:
+                fair = grp["fair_odds"].get(str(p.get("udfald") or p.get("marked") or ""))
+        res = analyser_marked_afvigelse(
+            p.get("marked"), p.get("priser"), liga=liga,
+            min_udbydere=min_udbydere, min_afvigelse_pct=min_afvigelse_pct,
+            kamp_odds=p.get("kamp_odds"), fair_odds=fair,
+            n_afgjorte=n_afgjorte, bankroll_kr=bankroll_kr, standard_kr=standard_kr,
+        )
+        if res is not None:
+            fund.append(res)
+    fund.sort(
+        key=lambda x: (
+            1 if x.get("spilbar_dk") else 0,
+            x["reel_info"]["reel_ev_pct"] if x["reel_info"] else x["afvigelse_pct"],
+        ),
         reverse=True,
     )
-    if dk_tilbud:
-        top = dk_tilbud[0]
-        status = "SPILBAR_DK_LICENS"
-    else:
-        top = max(gyldige, key=lambda t: t.odds)
-        status = "BENCHMARK_IKKE_SPILBAR_DK"
+    return fund
 
-    oevrige = sorted((t.odds for t in gyldige if t is not top), reverse=True)
-    nr2_odds = oevrige[0] if oevrige else median_odds
 
-    afv_median_pct = ((top.odds / median_odds) - 1.0) * 100.0
-    if afv_median_pct < min_afvigelse_pct:
-        return None
-
-    afv_nr2_pct = ((top.odds / nr2_odds) - 1.0) * 100.0
-    impl_forskel = _impl_sandsynlighed_pct(median_odds) - _impl_sandsynlighed_pct(top.odds)
-    ny_spiller = saeson_minutter is None or saeson_minutter < NY_SPILLER_MINUTTER_GRAENSE
-
-    stempel = (
-        "Spilbar dansk licens"
-        if status == "SPILBAR_DK_LICENS"
-        else "Kun benchmark (ikke dansk licens)"
-    )
-    pin_tekst = f" | Pinnacle: {pin_val}" if (pin_val := dk_tal(pinnacle_post) if pinnacle_post is not None else None) else ""
-    spiller_note = (
-        "Ny/tynd spillerprofil (beholdt til manuelt tjek)."
-        if ny_spiller
-        else f"Saesonminutter: {int(saeson_minutter)}."
-    )
-    historik_note = (
-        f"Historik: {afgjorte_historik} afgjorte."
-        if afgjorte_historik >= MIN_HISTORIK_AFGJORTE
-        else f"Historik: for tynd (n={afgjorte_historik}, kraever mindst {MIN_HISTORIK_AFGJORTE} afgjorte)."
-    )
-
-    tekst = (
-        f"Fejlodds fundet hos {top.bookmaker_navn} ({stempel}) paa {marked} "
-        f"for {spiller_navn}: {dk_tal(top.odds)} mod median {dk_tal(median_odds)} "
-        f"(+{dk_tal(afv_median_pct, 1)} pct.) og nr. 2 paa {dk_tal(nr2_odds)} "
-        f"(+{dk_tal(afv_nr2_pct, 1)} pct., n={len(gyldige)}, "
-        f"{dk_tal(impl_forskel, 1)} pct.point lavere impl. krav){pin_tekst}. "
-        f"{spiller_note} {historik_note}"
-    )
-
-    return AfvigelseForklaring(
-        spiller_navn=spiller_navn,
-        marked=marked,
-        status=status,
-        top_bookmaker_key=top.bookmaker_key,
-        top_bookmaker_navn=top.bookmaker_navn,
-        top_odds=round(top.odds, 2),
-        median_odds=round(median_odds, 2),
-        nr2_odds=round(nr2_odds, 2),
-        pinnacle_odds=round(pinnacle_post, 2) if pinnacle_post is not None else None,
-        afvigelse_mod_median_pct=round(afv_median_pct, 1),
-        afvigelse_mod_nr2_pct=round(afv_nr2_pct, 1),
-        impl_forskel_pct_point=round(impl_forskel, 1),
-        stikproeve_n=len(gyldige),
-        ny_spiller=ny_spiller,
-        forklaring_tekst=tekst,
-    )
+def vis_afvigelse_boks(
+    markeder, titel="Find odds over normalen", min_afvigelse_pct=15.0,
+    key_prefix="afv", n_afgjorte=0, bankroll_kr=2500.0, standard_kr=100.0,
+):
+    alle = list(markeder or ())
+    ligaer = sorted({
+        str(p.get("liga") or p.get("league") or "").strip()
+        for p in alle
+        if isinstance(p, dict) and str(p.get("liga") or p.get("league") or "").strip()
+    })
+    with st.expander(titel, expanded=False):
+        valgte = st.multiselect("Ligaer (tom = alle ligaer)", ligaer, key=f"{key_prefix}_ligaer") if ligaer else list()
+        state_key, sig_key = f"{key_prefix}_fund", f"{key_prefix}_sig"
+        sig = (tuple(valgte), len(alle), int(n_afgjorte))
+        if st.button("Find afvigelser", key=f"{key_prefix}_btn"):
+            st.session_state[state_key] = scan_odds_afvigelser(
+                alle, valgte_ligaer=valgte, min_afvigelse_pct=min_afvigelse_pct,
+                n_afgjorte=n_afgjorte, bankroll_kr=bankroll_kr, standard_kr=standard_kr,
+            )
+            st.session_state[sig_key] = sig
+        if state_key not in st.session_state or st.session_state.get(sig_key) != sig:
+            st.caption("Tryk pa Find afvigelser for at scanne alle valgte ligaer (mindst 3 odds).")
+            return
+        fund = st.session_state[state_key]
+        if not fund:
+            st.caption("Ingen odds over normalen med mindst 3 udbydere (n=0).")
+            return
+        st.caption(f"Fundne odds over normalen: n={len(fund)}")
+        for f in fund:
+            ind = f.get("indsats_info")
+            ind_txt = f" | Forslag: **{dk_tal(ind['indsats_kr'])} kr.** ({ind['handling']})" if ind else ""
+            dk_maerke = "DK-licens" if f.get("spilbar_dk") else "Benchmark"
+            st.markdown(
+                f"**[{f['liga']}] {f['marked']}**  \n"
+                f"Odds: **{dk_tal(f['odds'])}** ({f['udbyder']} - {dk_maerke}) mod median **{dk_tal(f['median_oevrige'])}** "
+                f"(+{dk_tal(f['afvigelse_pct'], 1)}%, nr. 2: {dk_tal(f['naest_hoejeste'])}, n={f['n_udbydere']}) "
+                f"| {'⭐' * int(f['stjerner'])} | {'🔥' * int(f['risiko'])}{ind_txt}"
+            )
+            st.caption(f"Derfor god: {f['for_spil']} {f['imod_spil']}")
