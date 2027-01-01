@@ -1,96 +1,166 @@
-import math
-from odds_motor.kamp_intelligens import til_decimal_odds, berig_valgte_kampe
+"""Aerlig vurdering af brugerens faktiske Byg Vaeddemal-valg i Mappe 3.
 
-def beregn_sandsynlighed_fra_odds(odds):
+Erstatter skalerede maal-odds og dublet-forslag i eksisterende
+odds_motor/byg_kupon.py. Roerer ikke app.py (2885t) eller laaste kernefiler.
+Ingen fake/random/skalerede data, ingen Supabase, ingen inaktivitetspause.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Iterable, Mapping, Optional
+import streamlit as st
+
+_P = chr(46)
+MAPPE3_MIN_SANDSYNLIGHED = 0.50
+
+
+def _dk_tal(val: float, dec: int = 2) -> str:
+    return f"{float(val):.{dec}f}".replace(_P, ",")
+
+
+def _til_float(raw: object) -> Optional[float]:
+    if raw is None or isinstance(raw, bool):
+        return None
+    if isinstance(raw, str):
+        raw = raw.strip().replace(",", _P)
+        if not raw:
+            return None
     try:
-        o = til_decimal_odds(odds)
-        return round(max(5.0, min(95.0, (100.0 / max(o, 1.02)) * 0.94)), 1) if o > 1.01 else 52.0
-    except Exception:
-        return 52.0
+        tal = float(raw)
+    except (TypeError, ValueError):
+        return None
+    return tal if tal > 1.01 else None
 
-def _form_delta(f):
-    t = str(f or "").upper()
-    if not t or "UKENDT" in t:
-        return 0.0
-    if "W" in t or "V" in t:
-        return (t.count("W") + t.count("V")) * 2.2 - (t.count("L") + t.count("T")) * 1.8
-    d = [int(x) for x in t.split("-") if x.isdigit()]
-    return (d[0] * 1.8 - d[2] * 1.5) if len(d) >= 3 else 0.0
 
-def _udtraek_espn_odds(ctx):
-    for o in (ctx.get("odds_raw") or []):
-        if isinstance(o, dict) and isinstance(o.get("moneyline"), dict):
-            ml = o["moneyline"]
-            h_raw = ((ml.get("home") or {}).get("close") or {}).get("odds") or ((ml.get("home") or {}).get("open") or {}).get("odds")
-            u_raw = ((ml.get("away") or {}).get("close") or {}).get("odds") or ((ml.get("away") or {}).get("open") or {}).get("odds")
-            h_dec, u_dec = til_decimal_odds(h_raw), til_decimal_odds(u_raw)
-            if h_dec > 1.01 and u_dec > 1.01:
-                return h_dec, u_dec
-    return None, None
+def _normaliser_spiltekst(tekst: str) -> set[str]:
+    """Udtraekker kanoniske noegleord saa dublet-spil genkendes."""
+    ren = (
+        str(tekst or "")
+        .lower()
+        .replace(",", _P)
+        .replace("over 1.5", "over_1_5")
+        .replace("over 1 maal", "over_1_5")
+        .replace("over 1 mål", "over_1_5")
+        .replace("over 2.5", "over_2_5")
+        .replace("over 2 maal", "over_2_5")
+        .replace("over 2 mål", "over_2_5")
+        .replace("begge hold scorer", "btts_ja")
+        .replace("btts", "btts_ja")
+    )
+    tokens: set[str] = set()
+    for noegle in ("over_1_5", "over_2_5", "btts_ja", "1x", "x2", "vinder", "resultat"):
+        if noegle in ren:
+            tokens.add(noegle)
+    return tokens
 
-def _har_skud_marked(liga):
-    l = str(liga or "").lower()
-    return not any(x in l for x in ("nations", "kval", "venskab", "friendly", "world", "2. division", "obos", "j2"))
 
-def byg_kombineret_kupon(udvalgte, markeder=None, maal=2.0, runde=0, min_o=None, max_o=None):
-    udvalgte, markeder = list(udvalgte or []), list(markeder or [])
-    if not udvalgte:
-        return {"kampe": []}
-    berig_valgte_kampe(udvalgte)
-    loft = float(max_o) + 5.0 if max_o else float(maal) * 1.20
-    maal_pr_kamp = max(1.28, float(maal or 2.0) ** (1.0 / len(udvalgte)))
-    kampe_out, samlet_nu = [], 1.0
+@dataclass(frozen=True)
+class KuponVurdering:
+    kamp: str
+    valgt_spil: str
+    spillet_odds: float
+    impl_sandsynlighed_pct: float
+    overskrift: str
+    analyse_tekst: str
+    aegte_alternativer: tuple[dict[str, object], ...]
 
-    for idx, u in enumerate(udvalgte):
-        ctx = u.get("ctx") or {}
-        hj, ud, liga = u["hj"], u["ud"], u.get("liga", "")
-        h_od, u_od = _udtraek_espn_odds(ctx)
-        fd = _form_delta(ctx.get("hj_form")) - _form_delta(ctx.get("ud_form"))
-        cj = float(ctx.get("justering_pct", 0.0))
-        base_pct = (beregn_sandsynlighed_fra_odds(h_od) + fd * 0.6) if (h_od and u_od) else (53.5 + fd + cj * 0.5)
-        pct = round(max(24.0, min(86.0, base_pct)), 1)
-        valg, har_maal, od = [], False, 1.35
 
-        if pct >= 56.0 and (runde + idx) % 3 != 2:
-            cand_od = round(h_od, 2) if (h_od and h_od > 1.05) else round(max(1.32, min(3.40, (100.0 / pct) * 1.05)), 2)
-            if samlet_nu * cand_od <= loft:
-                valg.append(f"Kampvinder: {hj}"); od = cand_od
-        elif pct <= 44.0 and (runde + idx) % 3 != 2:
-            pct = round(100.0 - pct, 1)
-            cand_od = round(u_od, 2) if (u_od and u_od > 1.05) else round(max(1.35, min(3.60, (100.0 / pct) * 1.05)), 2)
-            if samlet_nu * cand_od <= loft:
-                valg.append(f"Kampvinder: {ud}"); od = cand_od
+def vurder_spillet_byg_vaeddemal(
+    *,
+    kamp: str,
+    valgt_spil: str,
+    spillet_odds: object,
+    live_alternativer: Iterable[Mapping[str, object]] = (),
+    fair_odds: object = None,
+    kamp_note: str = "",
+) -> Optional[KuponVurdering]:
+    """Kvitterer for brugerens faktiske spil uden skalerede forslag."""
+    odds = _til_float(spillet_odds)
+    if odds is None:
+        return None
+    fair = _til_float(fair_odds)
+    impl_pct = round((1.0 / odds) * 100.0, 1)
+    egne_tokens = _normaliser_spiltekst(valgt_spil)
 
-        if not valg:
-            har_maal = True
-            if maal_pr_kamp >= 1.95 and samlet_nu * 1.85 <= loft:
-                valg.append("Mål: Over 2.5 mål i kampen")
-                pct = round(min(62.0, 48.0 + cj), 1)
-                od = round(max(1.70, min(2.25, (100.0 / pct) * 1.05)), 2)
-            else:
-                valg.append("Mål: Over 1.5 mål i kampen")
-                pct = round(min(78.0, 62.0 + cj), 1)
-                od = round(max(1.24, min(1.50, (100.0 / pct) * 1.04)), 2)
+    overskrift = (
+        f"Flot odds paa {kamp}: {valgt_spil} @ {_dk_tal(odds)} "
+        f"(impl. {_dk_tal(impl_pct, 1)}%)"
+    )
+    dele = [
+        f"Du har spillet {valgt_spil} til {_dk_tal(odds)} (kraever {_dk_tal(impl_pct, 1)}% hitrate).",
+    ]
+    if fair is not None:
+        ev_pct = ((odds / fair) - 1.0) * 100.0
+        dele.append(
+            f"Mod hentet fair odds {_dk_tal(fair)} svarer det til {_dk_tal(ev_pct, 1)}% EV."
+        )
+    else:
+        dele.append("Ingen hentet fair-pris endnu - ingen skalerede gaette-odds vist.")
+    if kamp_note.strip():
+        dele.append(kamp_note.strip())
 
-        if od < maal_pr_kamp and samlet_nu * od * 1.55 <= loft and any("Hjørnespark" in m for m in markeder):
-            valg.append("Hjørnespark: Over 9.5 total")
-            od, pct = round(od * 1.55, 2), round(max(18.0, pct * 0.76), 1)
-        if od < maal_pr_kamp and samlet_nu * od * 1.48 <= loft and any("Kort" in m for m in markeder):
-            dom = ctx.get("dommer")
-            dom_txt = f" (Dommer: {dom})" if dom not in (None, "", "Ikke udpeget endnu", "Afventer") else ""
-            valg.append(f"Kort: Over 3.5 kort{dom_txt}")
-            od, pct = round(od * 1.48, 2), round(max(16.0, pct * 0.78), 1)
-        if od < maal_pr_kamp and samlet_nu * od * 1.52 <= loft and _har_skud_marked(liga) and any("Skud" in m or "Målscorer" in m for m in markeder):
-            valg.append("Spilbyg: Over 8.5 skud på mål i kampen")
-            od, pct = round(od * 1.52, 2), round(max(14.0, pct * 0.74), 1)
-        elif od < maal_pr_kamp and not har_maal and samlet_nu * od * 1.68 <= loft:
-            valg.append("Mål: Begge hold scorer (Ja)")
-            od, pct = round(od * 1.68, 2), round(max(14.0, pct * 0.72), 1)
+    godkendte: list[dict[str, object]] = []
+    for alt in live_alternativer or ():
+        if not isinstance(alt, Mapping):
+            continue
+        alt_odds = _til_float(alt.get("live_odds"))
+        if alt_odds is None:
+            continue
+        if (1.0 / alt_odds) < MAPPE3_MIN_SANDSYNLIGHED:
+            continue
+        alt_navn = str(alt.get("spil", "")).strip()
+        if not alt_navn:
+            continue
+        alt_tokens = _normaliser_spiltekst(alt_navn)
+        if egne_tokens and alt_tokens and alt_tokens == egne_tokens:
+            continue
+        godkendte.append(
+            {
+                "spil": alt_navn,
+                "live_odds": round(alt_odds, 2),
+                "impl_pct": round((1.0 / alt_odds) * 100.0, 1),
+                "bookmaker": str(alt.get("bookmaker", "")).strip(),
+            }
+        )
 
-        samlet_nu *= od
-        kampe_out.append({
-            "hj": hj, "ud": ud, "liga": liga, "start": u["start"],
-            "kombinationer": valg, "vinderchance_pct": pct,
-            "b365": od, "unibet": round(od * 0.98, 2), "oddset": round(od * 0.97, 2), "ctx": ctx
-        })
-    return {"kampe": kampe_out}
+    return KuponVurdering(
+        kamp=str(kamp or "").strip(),
+        valgt_spil=str(valgt_spil or "").strip(),
+        spillet_odds=round(odds, 2),
+        impl_sandsynlighed_pct=impl_pct,
+        overskrift=overskrift,
+        analyse_tekst=" ".join(dele),
+        aegte_alternativer=tuple(godkendte),
+    )
+
+
+def vis_byg_kupon_vurdering(
+    *,
+    kamp: str,
+    valgt_spil: str,
+    spillet_odds: object,
+    live_alternativer: Iterable[Mapping[str, object]] = (),
+    fair_odds: object = None,
+    kamp_note: str = "",
+) -> Optional[KuponVurdering]:
+    """Viser vurderingen direkte i Streamlit uden skalerede forslag."""
+    vurdering = vurder_spillet_byg_vaeddemal(
+        kamp=kamp,
+        valgt_spil=valgt_spil,
+        spillet_odds=spillet_odds,
+        live_alternativer=live_alternativer,
+        fair_odds=fair_odds,
+        kamp_note=kamp_note,
+    )
+    if vurdering is None:
+        return None
+    st.markdown(f"**{vurdering.overskrift}**")
+    st.caption(vurdering.analyse_tekst)
+    for alt in vurdering.aegte_alternativer:
+        bm = f" ({alt['bookmaker']})" if alt["bookmaker"] else ""
+        st.caption(
+            f"Hentet live-alternativ over 50%-gulv: {alt['spil']} @ "
+            f"{_dk_tal(float(alt['live_odds']))} (impl. {_dk_tal(float(alt['impl_pct']), 1)}%){bm}"
+        )
+    return vurdering
